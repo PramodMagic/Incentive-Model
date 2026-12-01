@@ -160,6 +160,9 @@ function renderPerf() {
     <p class="hint">Har banda ka count (pick, pack, etc.) daalein. Team Amount ko weightage ke hisaab se categories me baanta jaata hai, phir har banda ka hissa uske count / total count se nikalta hai.
     Team Amount abhi: <b data-o="team"></b></p>
     <div class="toolbar"><button id="addPerson">+ Banda jodo</button><button id="addCat" class="ghost">+ Category jodo</button><button id="demoFill" class="ghost">Demo counts bharo</button></div>
+    <div class="toolbar upl"><label class="btn">⬆ Excel / CSV upload<input type="file" id="upPerf" accept=".xlsx,.csv,.txt" hidden></label><button id="tplPerf" class="ghost">Template download</button>
+      <label class="chk"><input type="checkbox" id="repPerf" checked> Purani list hata kar sirf file wali rakho</label></div>
+    <p class="hint">Excel ki pehli line me titles likho: <b>Name</b>, phir <b>${S.cats.map(c => esc(c.name)).join(', ')}</b>. Neeche har banda ki ek line.</p>
     <div class="tw"><table>
       <thead><tr><th>Name</th>${head}<th class="n">Payout</th><th></th></tr>
       <tr><th>Weightage %</th>${wrow}<th class="n"><span data-o="wSum"></span></th><th></th></tr></thead>
@@ -187,6 +190,9 @@ function renderSafeT() {
   <div class="panel"><h2>Safe-T Team – Entry</h2>
     <p class="hint">Har banda ke saamne, return ke type ke hisaab se uski count daalo (6033+1786 jaisa likhna bhi chalega) aur remark likho. Total returns apne aap jud jaayenge aur har banda ka % total se app nikaal dega. Rate har type ka alag badal sakte ho.</p>
     <div class="toolbar"><button id="addMember">+ Banda jodo</button><button id="addType" class="ghost">+ Return type jodo</button></div>
+    <div class="toolbar upl"><label class="btn">⬆ Excel / CSV upload<input type="file" id="upSt" accept=".xlsx,.csv,.txt" hidden></label><button id="tplSt" class="ghost">Template download</button>
+      <label class="chk"><input type="checkbox" id="repSt" checked> Purani list hata kar sirf file wali rakho</label></div>
+    <p class="hint">Excel ki pehli line me titles likho: <b>Name, ${T.map(t => esc(t.name)).join(', ')}, Claim %, Remark</b>. Neeche har banda ki ek line.</p>
     <div class="tw"><table>
       <thead><tr><th>Name</th>${thT}<th class="n">Total returns</th><th class="n">Returns %</th><th class="n">Returns ₹</th><th class="n">Claim %</th><th class="n">Claim ₹</th><th class="n">Total ₹</th><th>Remark</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
@@ -340,6 +346,8 @@ document.addEventListener('click', e => {
   else if (id === 'eqSplit') { const n = S.st.members.length; S.st.members.forEach(m => { m.c = r2(100 / n); }); redo(); }
   else if (id === 'addType') { S.st.types.push({ name: 'Naya type', rate: '0.4' }); S.st.members.forEach(m => m.n.push('')); redo(); }
   else if (d.delt !== undefined) { if (S.st.types.length > 1 && confirm(S.st.types[+d.delt].name + ' type hatana hai?')) { S.st.types.splice(+d.delt, 1); S.st.members.forEach(m => m.n.splice(+d.delt, 1)); redo(); } }
+  else if (id === 'tplPerf') window.makeTemplate(['Name', ...S.cats.map(c => c.name)], S.people.map(p => [p.name]), 'Month-Performance-template.xlsx');
+  else if (id === 'tplSt') window.makeTemplate(['Name', ...S.st.types.map(t => t.name), 'Claim %', 'Remark'], S.st.members.map(m => [m.name]), 'Safe-T-template.xlsx');
   else if (id === 'addSlab') { S.slabs.push({ level: 130, pct: 13, target: 1.5 }); redo(); }
   else if (d.dels !== undefined) { if (S.slabs.length > 1) { S.slabs.splice(+d.dels, 1); redo(); } }
   else if (id === 'xlsx') window.exportXlsx(S, calc(), num, `WH-Incentive-${(S.month || 'data').replace(/\W+/g, '-')}.xlsx`);
@@ -365,6 +373,72 @@ function downloadCSV() {
   const lines = [['Name', 'Incentive'], ...R.final.map(x => [x.name, r2(x.amt)]), ['Total', r2(R.finalTotal)]];
   download(`final-incentive-${(S.month || 'data').replace(/\W+/g, '-')}.csv`, lines.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
 }
+
+/* ---------- Excel upload ---------- */
+const norm = x => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+const isTotal = x => /^(total|grand total)/.test(norm(x));
+const cell = v => (v === null || v === undefined) ? '' : (typeof v === 'number' ? String(v) : String(v).trim());
+function nameCol(h) { const i = h.findIndex(x => /^(name|naam|banda|employee)/.test(norm(x))); return i < 0 ? 0 : i; }
+
+function importPerf(rows, replace) {
+  const h = rows[0].map(norm), nc = nameCol(rows[0]); const added = [], used = [];
+  rows[0].forEach((hd, c) => {
+    const n = norm(hd);
+    if (c === nc || !n || /^(total|payout|weightage|sr|s\.no|#)/.test(n)) return;
+    let j = S.cats.findIndex(x => norm(x.name) === n);
+    if (j < 0) { S.cats.push({ name: String(hd).trim(), w: 0 }); S.people.forEach(p => p.c.push('')); j = S.cats.length - 1; added.push(String(hd).trim()); }
+    used.push([c, j]);
+  });
+  const list = replace ? [] : S.people; let upd = 0, neu = 0;
+  rows.slice(1).forEach(r => {
+    const nm = cell(r[nc]); if (!nm || isTotal(nm)) return;
+    let p = list.find(x => norm(x.name) === norm(nm));
+    if (!p) { p = S.people.find(x => norm(x.name) === norm(nm)); p = p ? { name: p.name, c: S.cats.map(() => '') } : { name: nm, c: S.cats.map(() => '') }; list.push(p); neu++; } else upd++;
+    while (p.c.length < S.cats.length) p.c.push('');
+    used.forEach(([c, j]) => { p.c[j] = cell(r[c]); });
+  });
+  S.people = list;
+  return `${list.length} bande ki entry ho gayi.` + (added.length ? ` Nayi category judi (weightage 0, check karo): ${added.join(', ')}.` : '') + (S.cats.some(c => 0) ? '' : '');
+}
+
+function importSafeT(rows, replace) {
+  const nc = nameCol(rows[0]), T = S.st.types; const added = [], tcols = []; let claimC = -1, remC = -1;
+  rows[0].forEach((hd, c) => {
+    const n = norm(hd);
+    if (c === nc || !n) return;
+    if (/^claim/.test(n)) { claimC = c; return; }
+    if (/^(remark|note|comment)/.test(n)) { remC = c; return; }
+    if (/^(total|returns %|returns ₹|returns amount|%|sr|#)/.test(n) || /₹|amount/.test(n)) return;
+    let k = T.findIndex(x => norm(x.name) === n);
+    if (k < 0) { T.push({ name: String(hd).trim(), rate: '0.4' }); S.st.members.forEach(m => m.n.push('')); k = T.length - 1; added.push(String(hd).trim()); }
+    tcols.push([c, k]);
+  });
+  const old = S.st.members, list = replace ? [] : old;
+  rows.slice(1).forEach(r => {
+    const nm = cell(r[nc]); if (!nm || isTotal(nm)) return;
+    let m = list.find(x => norm(x.name) === norm(nm));
+    if (!m) { m = { name: nm, n: T.map(() => ''), c: 0, remark: '' }; if (replace) { const o = old.find(x => norm(x.name) === norm(nm)); if (o) { m.name = o.name; m.c = o.c; m.remark = o.remark; } } list.push(m); }
+    while (m.n.length < T.length) m.n.push('');
+    tcols.forEach(([c, k]) => { m.n[k] = cell(r[c]); });
+    if (claimC >= 0) m.c = cell(r[claimC]).replace('%', '') || 0;
+    if (remC >= 0) m.remark = cell(r[remC]);
+  });
+  S.st.members = list;
+  return `${list.length} bande ki entry ho gayi.` + (added.length ? ` Naya return type judaa (rate ₹0.4, check karo): ${added.join(', ')}.` : '') + (claimC < 0 ? ' (Claim % ka title file me nahi tha, isliye claim % waisa hi raha.)' : '');
+}
+
+async function doUpload(file, fn, replace) {
+  try {
+    const rows = await window.readTable(file);
+    const msg = fn(rows, replace);
+    save(); renderAll(); alert('Ho gaya! ' + msg);
+  } catch (err) { alert('Upload nahi ho paya: ' + (err.message || err)); }
+}
+document.addEventListener('change', e => {
+  const id = e.target.id, f = e.target.files && e.target.files[0];
+  if (id === 'upPerf' && f) { doUpload(f, importPerf, $('#repPerf').checked); e.target.value = ''; }
+  if (id === 'upSt' && f) { doUpload(f, importSafeT, $('#repSt').checked); e.target.value = ''; }
+});
 
 function init() { $('#month').value = S.month || ''; renderAll(); }
 init();

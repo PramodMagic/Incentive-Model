@@ -41,3 +41,6 @@ tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0}
 footer{color:var(--mute);font-size:12px;text-align:center;padding:20px 16px 40px}
 @media(max-width:600px){.summary{grid-template-columns:1fr}}
 @media print{.actions,#tabs,.toolbar,footer,.noprint,button{display:none!important}section[hidden]{display:block!important}.panel{break-inside:avoid}}
+
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}.chk input{padding:0}
+.btn{background:var(--acc);color:#fff}.btn.ghost{background:transparent;color:var(--acc)}

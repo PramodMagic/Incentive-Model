@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WH Incentive Calculator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Warehouse Incentive Calculator</h1>
+    <p class="sub">Month: <input id="month" class="inline" placeholder="Oct 2026"></p>
+  </div>
+  <div class="actions">
+    <button id="btnBackup" class="ghost">Backup (JSON)</button>
+    <label class="btn ghost">Restore<input type="file" id="fileRestore" accept=".json" hidden></label>
+    <button id="btnReset" class="ghost danger">Reset</button>
+  </div>
+</header>
+
+<div class="summary" id="summaryBar">
+  <div class="card"><span>Total WH Incentive</span><b data-o="total">-</b></div>
+  <div class="card"><span>Final list ka total</span><b data-o="finalTotal">-</b></div>
+  <div class="card"><span>Check</span><b data-o="checkBadge">-</b></div>
+</div>
+
+<nav id="tabs">
+  <button data-tab="inputs" class="on">1. Inputs</button>
+  <button data-tab="perf">2. Month Performance</button>
+  <button data-tab="safet">3. Safe-T Team</button>
+  <button data-tab="final">4. Final Payout</button>
+  <button data-tab="slab">5. Slab Model</button>
+</nav>
+
+<main>
+  <section id="tab-inputs"></section>
+  <section id="tab-perf" hidden></section>
+  <section id="tab-safet" hidden></section>
+  <section id="tab-final" hidden></section>
+  <section id="tab-slab" hidden></section>
+</main>
+<footer>Data sirf aapke browser me save hota hai (localStorage). Naye computer par jaane ke liye "Backup (JSON)" use karein.</footer>
+<script src="export.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

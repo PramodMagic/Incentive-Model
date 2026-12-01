@@ -1,13 +1,13 @@
 # WH Incentive Calculator
 
-Simple website (koi build/install nahi chahiye). Files: index.html, style.css, app.js, export.js
+A simple website (no build or install needed). Files: index.html, style.css, app.js, export.js, import.js
 
-## GitHub par daalna
-1. github.com par login karein -> upar "+" -> "New repository" -> naam: wh-incentive -> "Create repository".
-2. "uploading an existing file" link par click karein.
-3. Ye 4 files (index.html, style.css, app.js, export.js) drag karke daalein -> "Commit changes".
+## Put it on GitHub
+1. Log in at github.com, click "+" (top right) -> "New repository" -> name it wh-incentive -> "Create repository".
+2. Click the "uploading an existing file" link.
+3. Drag all 5 files (index.html, style.css, app.js, export.js, import.js) in -> "Commit changes".
 
-## Vercel par chalana
-1. vercel.com -> "Continue with GitHub" se login.
-2. "Add New..." -> "Project" -> wh-incentive ke aage "Import".
-3. Kuch bhi change na karein -> "Deploy". 1 minute me link mil jayega.
+## Run it on Vercel
+1. Go to vercel.com -> "Continue with GitHub" and log in.
+2. "Add New..." -> "Project" -> click "Import" next to wh-incentive.
+3. Do not change anything -> "Deploy". After about a minute you get your link.

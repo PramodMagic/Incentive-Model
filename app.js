@@ -1,4 +1,4 @@
-/* WH Incentive Calculator – plain JS, no libraries. Excel model ka same logic. */
+/* WH Incentive Calculator – plain JS, no libraries. Same logic as the Excel model. */
 const LS = 'wh-incentive-v1';
 
 const defaults = () => ({
@@ -8,10 +8,10 @@ const defaults = () => ({
   orders: '74669',             // Actual outward orders processed
   orderRate: '0.25',           // Re. per order
   procDays: '2.5',             // Actual proc time (days)
-  slabMode: '8',               // 'auto' ya manual % (Excel me 8 tha)
+  slabMode: '8',               // 'auto' or manual % (Excel had 8)
   df: '11096',                 // DF (Pramod ko extra)
   mgrName: 'Pramod',
-  mgrPct: '40',                // Pramod ka share % (Total incentive me se)
+  mgrPct: '40',                // Manager share % (of total incentive)
   // Slab model (Excel: Model sheet)
   slabs: [
     { level: 80, pct: 8, target: 3 },
@@ -34,7 +34,7 @@ const defaults = () => ({
     types: [{ name: 'Customer Return', rate: '0.4' }, { name: 'RTO', rate: '0.4' }, { name: 'DF Return', rate: '0.4' }],
     claim: '483594', claimPct: '1.75',
     members: [
-      { name: 'Ranjan', n: ['6033', '1786', ''], c: 0, remark: 'Excel ka 6033+1786 yahan daala hai, type sahi kar lein' },
+      { name: 'Ranjan', n: ['6033', '1786', ''], c: 0, remark: 'Excel total 6033+1786 entered here, please correct the types' },
       { name: 'Raghav', n: ['', '', ''], c: 25, remark: '' },
       { name: 'Ravinder', n: ['', '', ''], c: 75, remark: '' },
     ],
@@ -116,21 +116,21 @@ function fld(label, key, extra = '') {
   return `<label class="f">${label}<input data-k="${key}" inputmode="decimal" value="${esc(S[key])}" ${extra}></label>`;
 }
 function renderInputs() {
-  const slabOpts = S.slabs.map(s => `<option value="${s.pct}" ${S.slabMode == String(s.pct) ? 'selected' : ''}>${s.pct}% (level ${s.level}%, target ${s.target} din)</option>`).join('');
+  const slabOpts = S.slabs.map(s => `<option value="${s.pct}" ${S.slabMode == String(s.pct) ? 'selected' : ''}>${s.pct}% (level ${s.level}%, target ${s.target} days)</option>`).join('');
   $('#tab-inputs').innerHTML = `
-  <div class="panel"><h2>Warehouse ka basic data</h2>
-    <p class="hint">Jo bhi badalna ho yahan badlein, baaki sab apne aap calculate hoga.</p>
+  <div class="panel"><h2>Warehouse basic data</h2>
+    <p class="hint">Change anything here and everything else is recalculated automatically.</p>
     <div class="grid">
       ${fld('Total WH Salary (₹)', 'salary')}
       ${fld('Outward orders processed', 'orders')}
       ${fld('Rate per order (₹)', 'orderRate')}
-      ${fld('Actual Proc Time - India (din)', 'procDays')}
+      ${fld('Actual Proc Time - India (days)', 'procDays')}
       <label class="f">Proc Time Slab
-        <select data-k="slabMode"><option value="auto" ${S.slabMode === 'auto' ? 'selected' : ''}>Auto (din ke hisaab se)</option>${slabOpts}</select>
+        <select data-k="slabMode"><option value="auto" ${S.slabMode === 'auto' ? 'selected' : ''}>Auto (based on days)</option>${slabOpts}</select>
       </label>
-      ${fld('DF (manager ko extra, ₹)', 'df')}
-      ${fld('Manager ka naam', 'mgrName')}
-      ${fld('Manager ka share % (total incentive me se)', 'mgrPct')}
+      ${fld('DF (extra for manager, ₹)', 'df')}
+      ${fld('Manager name', 'mgrName')}
+      ${fld('Manager share % (of total incentive)', 'mgrPct')}
     </div>
     <div class="w warn" data-o="slabHint"></div>
   </div>
@@ -139,30 +139,30 @@ function renderInputs() {
     <div class="row"><span>Proc Time slab %</span><b data-o="pct"></b></div>
     <div class="row"><span>Proc Time incentive (salary × slab %)</span><b data-o="procInc"></b></div>
     <div class="row"><span>Total Incentive (order + proc time)</span><b data-o="base"></b></div>
-    <div class="row"><span><span data-o="mgrLabel"></span> ka share</span><b data-o="mgr"></b></div>
-    <div class="row"><span>Team Amount (jo Month Performance se baantna hai)</span><b data-o="team"></b></div>
+    <div class="row"><span><span data-o="mgrLabel"></span> share</span><b data-o="mgr"></b></div>
+    <div class="row"><span>Team Amount (to be distributed via Month Performance)</span><b data-o="team"></b></div>
     <div class="row"><span>DF</span><b data-o="df"></b></div>
-    <div class="row"><span>Safe-T incentive (tab 3 se)</span><b data-o="stTotal"></b></div>
+    <div class="row"><span>Safe-T incentive (from tab 3)</span><b data-o="stTotal"></b></div>
     <div class="row"><span><b>Total WH Incentive</b></span><b data-o="total"></b></div>
   </div>`;
 }
 
 function renderPerf() {
-  const head = S.cats.map((c, j) => `<th class="n"><input data-cat="${j}" data-f="name" value="${esc(c.name)}" style="width:96px"> <button class="ghost small danger noprint" data-delcat="${j}" title="Column hatao">×</button></th>`).join('');
+  const head = S.cats.map((c, j) => `<th class="n"><input data-cat="${j}" data-f="name" value="${esc(c.name)}" style="width:96px"> <button class="ghost small danger noprint" data-delcat="${j}" title="Remove column">×</button></th>`).join('');
   const wrow = S.cats.map((c, j) => `<td><input class="num" data-cat="${j}" data-f="w" inputmode="decimal" value="${c.w}"></td>`).join('');
   const rows = S.people.map((p, i) => `<tr>
       <td><input data-p="${i}" data-f="name" value="${esc(p.name)}" style="min-width:130px"></td>
       ${S.cats.map((_, j) => `<td><input class="num" data-p="${i}" data-j="${j}" inputmode="decimal" value="${esc(p.c[j] ?? '')}"></td>`).join('')}
       <td class="n"><b data-o="pay:${i}"></b></td>
-      <td><button class="ghost small danger noprint" data-delp="${i}">Hatao</button></td></tr>`).join('');
+      <td><button class="ghost small danger noprint" data-delp="${i}">Remove</button></td></tr>`).join('');
   $('#tab-perf').innerHTML = `
   <div class="panel"><h2>Month Performance</h2>
-    <p class="hint">Har banda ka count (pick, pack, etc.) daalein. Team Amount ko weightage ke hisaab se categories me baanta jaata hai, phir har banda ka hissa uske count / total count se nikalta hai.
-    Team Amount abhi: <b data-o="team"></b></p>
-    <div class="toolbar"><button id="addPerson">+ Banda jodo</button><button id="addCat" class="ghost">+ Category jodo</button><button id="demoFill" class="ghost">Demo counts bharo</button></div>
+    <p class="hint">Enter each person's count (pick, pack, etc.). The Team Amount is split across categories by weightage, then each person's share = their count / total count of that category.
+    Current Team Amount: <b data-o="team"></b></p>
+    <div class="toolbar"><button id="addPerson">+ Add person</button><button id="addCat" class="ghost">+ Add category</button><button id="demoFill" class="ghost">Fill demo counts</button></div>
     <div class="toolbar upl"><label class="btn">⬆ Excel / CSV upload<input type="file" id="upPerf" accept=".xlsx,.csv,.txt" hidden></label><button id="tplPerf" class="ghost">Template download</button>
-      <label class="chk"><input type="checkbox" id="repPerf" checked> Purani list hata kar sirf file wali rakho</label></div>
-    <p class="hint">Excel ki pehli line me titles likho: <b>Name</b>, phir <b>${S.cats.map(c => esc(c.name)).join(', ')}</b>. Neeche har banda ki ek line.</p>
+      <label class="chk"><input type="checkbox" id="repPerf" checked> Replace the existing list with the file's list</label></div>
+    <p class="hint">In the first row of your Excel write the titles: <b>Name</b>, phir <b>${S.cats.map(c => esc(c.name)).join(', ')}</b>. Then one row per person below.</p>
     <div class="tw"><table>
       <thead><tr><th>Name</th>${head}<th class="n">Payout</th><th></th></tr>
       <tr><th>Weightage %</th>${wrow}<th class="n"><span data-o="wSum"></span></th><th></th></tr></thead>
@@ -176,7 +176,7 @@ function renderPerf() {
 
 function renderSafeT() {
   const T = S.st.types;
-  const thT = T.map((t, k) => `<th class="n"><input data-t="${k}" data-f="name" value="${esc(t.name)}" style="width:120px"> <button class="ghost small danger noprint" data-delt="${k}" title="Type hatao">×</button><br><small>Rate ₹</small> <input class="num" data-t="${k}" data-f="rate" inputmode="decimal" value="${esc(t.rate)}" style="width:60px"></th>`).join('');
+  const thT = T.map((t, k) => `<th class="n"><input data-t="${k}" data-f="name" value="${esc(t.name)}" style="width:120px"> <button class="ghost small danger noprint" data-delt="${k}" title="Remove type">×</button><br><small>Rate ₹</small> <input class="num" data-t="${k}" data-f="rate" inputmode="decimal" value="${esc(t.rate)}" style="width:60px"></th>`).join('');
   const rows = S.st.members.map((m, i) => `<tr>
     <td><input data-m="${i}" data-f="name" value="${esc(m.name)}" style="min-width:120px"></td>
     ${T.map((_, k) => `<td><input class="num" data-m="${i}" data-k2="${k}" inputmode="decimal" value="${esc(m.n[k] ?? '')}"></td>`).join('')}
@@ -185,14 +185,14 @@ function renderSafeT() {
     <td class="n"><b data-o="mc:${i}"></b></td>
     <td class="n"><b data-o="mt:${i}"></b></td>
     <td><input data-m="${i}" data-f="remark" value="${esc(m.remark || '')}" placeholder="Remark" style="min-width:170px"></td>
-    <td><button class="ghost small danger noprint" data-delm="${i}">Hatao</button></td></tr>`).join('');
+    <td><button class="ghost small danger noprint" data-delm="${i}">Remove</button></td></tr>`).join('');
   $('#tab-safet').innerHTML = `
   <div class="panel"><h2>Safe-T Team – Entry</h2>
-    <p class="hint">Har banda ke saamne, return ke type ke hisaab se uski count daalo (6033+1786 jaisa likhna bhi chalega) aur remark likho. Total returns apne aap jud jaayenge aur har banda ka % total se app nikaal dega. Rate har type ka alag badal sakte ho.</p>
-    <div class="toolbar"><button id="addMember">+ Banda jodo</button><button id="addType" class="ghost">+ Return type jodo</button></div>
+    <p class="hint">For each person, enter the count for each return type (you can type 6033+1786) and a remark. Total returns are added up automatically and each person's % is calculated from the total. The rate can be set separately for each return type.</p>
+    <div class="toolbar"><button id="addMember">+ Add person</button><button id="addType" class="ghost">+ Add return type</button></div>
     <div class="toolbar upl"><label class="btn">⬆ Excel / CSV upload<input type="file" id="upSt" accept=".xlsx,.csv,.txt" hidden></label><button id="tplSt" class="ghost">Template download</button>
-      <label class="chk"><input type="checkbox" id="repSt" checked> Purani list hata kar sirf file wali rakho</label></div>
-    <p class="hint">Excel ki pehli line me titles likho: <b>Name, ${T.map(t => esc(t.name)).join(', ')}, Claim %, Remark</b>. Neeche har banda ki ek line.</p>
+      <label class="chk"><input type="checkbox" id="repSt" checked> Replace the existing list with the file's list</label></div>
+    <p class="hint">In the first row of your Excel write the titles: <b>Name, ${T.map(t => esc(t.name)).join(', ')}, Claim %, Remark</b>. Then one row per person below.</p>
     <div class="tw"><table>
       <thead><tr><th>Name</th>${thT}<th class="n">Total returns</th><th class="n">Returns %</th><th class="n">Returns ₹</th><th class="n">Claim %</th><th class="n">Claim ₹</th><th class="n">Total ₹</th><th>Remark</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
@@ -201,8 +201,8 @@ function renderSafeT() {
     <div data-o="stWarn"></div>
   </div>
   <div class="panel"><h2>Claim</h2>
-    <p class="hint">Claim ka incentive upar "Claim %" column ke hisaab se baantta hai (total 100% hona chahiye).
-      <button id="eqSplit" class="ghost small">Claim % barabar baant do</button></p>
+    <p class="hint">The claim incentive is split using the "Claim %" column above (must total 100%).
+      <button id="eqSplit" class="ghost small">Split Claim % equally</button></p>
     <div class="grid">
       <label class="f">Claim received (₹)<input data-st="claim" inputmode="decimal" value="${esc(S.st.claim)}"></label>
       <label class="f">Claim incentive %<input data-st="claimPct" inputmode="decimal" value="${esc(S.st.claimPct)}"></label>
@@ -233,19 +233,19 @@ function renderSlab() {
     <td class="n"><b data-o="sl:${i}:t"></b></td><td class="n" data-o="sl:${i}:x"></td>
     <td><button class="ghost small danger noprint" data-dels="${i}">×</button></td></tr>`).join('');
   $('#tab-slab').innerHTML = `
-  <div class="panel"><h2>Slab Model (Excel ki "Model" sheet)</h2>
-    <p class="hint">Yahan dekh sakte hain ki alag-alag achievement level par warehouse ka total pool kitna banega. Yahan ke slab "Inputs" tab ke dropdown me bhi aate hain.</p>
+  <div class="panel"><h2>Slab Model (the "Model" sheet of the Excel)</h2>
+    <p class="hint">See how big the total warehouse pool is at each achievement level. These slabs also appear in the dropdown on the "Inputs" tab.</p>
     <label class="f" style="max-width:260px">Example total orders (fwd + return)<input data-k="simOrders" inputmode="decimal" value="${esc(S.simOrders)}"></label>
-    <div class="toolbar"><button id="addSlab" class="ghost">+ Slab jodo</button></div>
+    <div class="toolbar"><button id="addSlab" class="ghost">+ Add slab</button></div>
     <div class="tw"><table>
-      <thead><tr><th>Level %</th><th>Proc Time %</th><th>Target (din)</th><th class="n">Order incentive</th><th class="n">Proc incentive</th><th class="n">Total pool</th><th class="n">% of salary</th><th></th></tr></thead>
+      <thead><tr><th>Level %</th><th>Proc Time %</th><th>Target (days)</th><th class="n">Order incentive</th><th class="n">Proc incentive</th><th class="n">Total pool</th><th class="n">% of salary</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table></div>
   </div>`;
 }
 
 function renderAll() { renderInputs(); renderPerf(); renderSafeT(); renderFinal(); renderSlab(); paint(); }
 
-/* ---------- paint (sirf numbers update, inputs ko haath nahi lagate) ---------- */
+/* ---------- paint (updates numbers only, never touches inputs) ---------- */
 function paint() {
   const R = calc(), o = {};
   Object.assign(o, {
@@ -278,32 +278,32 @@ function paint() {
   // Check badge
   const okTot = Math.abs(R.diff) < 0.01;
   const badge = $('[data-o="checkBadge"]');
-  badge.innerHTML = okTot ? '<span class="badge ok">✓ Match</span>' : `<span class="badge bad">Farak ${money(R.diff)}</span>`;
+  badge.innerHTML = okTot ? '<span class="badge ok">✓ Match</span>' : `<span class="badge bad">Difference ${money(R.diff)}</span>`;
   // slab hint
   const auto = (() => { const ok = S.slabs.filter(s => s.target >= R.days); return ok.length ? Math.max(...ok.map(s => s.pct)) : 0; })();
   const h = $('[data-o="slabHint"]');
-  if (h) h.textContent = `Actual ${R.days} din ke hisaab se slab ${auto}% banta hai. Aapne abhi ${S.slabMode === 'auto' ? 'Auto' : S.slabMode + '%'} chuna hai.`;
+  if (h) h.textContent = `Based on the actual ${R.days} days, the slab works out to ${auto}%. Currently selected: ${S.slabMode === 'auto' ? 'Auto' : S.slabMode + '%'}.`;
   // Perf warnings
   const pw = $('[data-o="perfWarn"]');
   if (pw) {
     const w = [];
-    if (Math.abs(R.wSum - 100) > 0.001) w.push(`<div class="w bad">Weightage ka total ${R.wSum}% hai, 100% hona chahiye.</div>`);
-    if (R.unalloc > 0.005) w.push(`<div class="w warn">Kuch categories me kisi ka count nahi hai, isliye ${money(R.unalloc)} baant nahi paaya.</div>`);
+    if (Math.abs(R.wSum - 100) > 0.001) w.push(`<div class="w bad">Weightage totals ${R.wSum}%, it must be 100%.</div>`);
+    if (R.unalloc > 0.005) w.push(`<div class="w warn">Some categories have no counts at all, so ${money(R.unalloc)} could not be distributed.</div>`);
     pw.innerHTML = w.join('');
   }
   const sw = $('[data-o="stWarn"]');
   if (sw) {
     const w = [];
-    if (R.returns === 0) w.push(`<div class="w warn">Abhi koi return entry nahi hai.</div>`);
-    if (Math.abs(R.cSum - 100) > 0.001) w.push(`<div class="w bad">Claim % ka total ${R.cSum}% hai, 100% hona chahiye.</div>`);
+    if (R.returns === 0) w.push(`<div class="w warn">There are no return entries yet.</div>`);
+    if (Math.abs(R.cSum - 100) > 0.001) w.push(`<div class="w bad">Claim % totals ${R.cSum}%, it must be 100%.</div>`);
     sw.innerHTML = w.join('');
   }
   // Final table
   const fr = $('[data-o="finalRows"]');
   if (fr) fr.innerHTML = R.final.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}${x.note ? ` <small class="hint">(${x.note})</small>` : ''}</td><td class="n">${money(x.amt)}</td></tr>`).join('');
   const fw = $('[data-o="finalWarn"]');
-  if (fw) fw.innerHTML = okTot ? `<div class="w ok">Total WH Incentive aur final list ka total match ho raha hai.</div>`
-    : `<div class="w bad">Total WH Incentive ${money(R.total)} hai, par final list ka total ${money(R.finalTotal)} hai. Month Performance counts ya % split check karein.</div>`;
+  if (fw) fw.innerHTML = okTot ? `<div class="w ok">Total WH Incentive matches the final list total.</div>`
+    : `<div class="w bad">Total WH Incentive is ${money(R.total)} but the final list totals ${money(R.finalTotal)}. Please check the Month Performance counts or the % splits.</div>`;
   window.__R = R;
 }
 
@@ -327,10 +327,10 @@ document.addEventListener('click', e => {
   const t = e.target, d = t.dataset, id = t.id;
   const redo = () => { save(); renderAll(); };
   if (d.tab) { $$('#tabs button').forEach(b => b.classList.toggle('on', b === t)); $$('main section').forEach(s => s.hidden = s.id !== 'tab-' + d.tab); return; }
-  if (id === 'addPerson') { S.people.push({ name: 'Naya banda', c: S.cats.map(() => '') }); redo(); }
-  else if (d.delp !== undefined) { if (confirm(S.people[+d.delp].name + ' ko hatana hai?')) { S.people.splice(+d.delp, 1); redo(); } }
-  else if (id === 'addCat') { S.cats.push({ name: 'Nayi category', w: 0 }); S.people.forEach(p => p.c.push('')); redo(); }
-  else if (d.delcat !== undefined) { if (S.cats.length > 1 && confirm(S.cats[+d.delcat].name + ' column hatana hai?')) { S.cats.splice(+d.delcat, 1); S.people.forEach(p => p.c.splice(+d.delcat, 1)); redo(); } }
+  if (id === 'addPerson') { S.people.push({ name: 'New person', c: S.cats.map(() => '') }); redo(); }
+  else if (d.delp !== undefined) { if (confirm(S.people[+d.delp].name + ' - remove this person?')) { S.people.splice(+d.delp, 1); redo(); } }
+  else if (id === 'addCat') { S.cats.push({ name: 'New category', w: 0 }); S.people.forEach(p => p.c.push('')); redo(); }
+  else if (d.delcat !== undefined) { if (S.cats.length > 1 && confirm(S.cats[+d.delcat].name + ' - remove this column?')) { S.cats.splice(+d.delcat, 1); S.people.forEach(p => p.c.splice(+d.delcat, 1)); redo(); } }
   else if (id === 'demoFill') {
     const tot = [19879, 40505, 12221, 48475, 928, 15403];
     S.cats.forEach((_, j) => {
@@ -341,11 +341,11 @@ document.addEventListener('click', e => {
     });
     redo();
   }
-  else if (id === 'addMember') { S.st.members.push({ name: 'Naya banda', n: S.st.types.map(() => ''), c: 0, remark: '' }); redo(); }
-  else if (d.delm !== undefined) { if (confirm(S.st.members[+d.delm].name + ' ko hatana hai?')) { S.st.members.splice(+d.delm, 1); redo(); } }
+  else if (id === 'addMember') { S.st.members.push({ name: 'New person', n: S.st.types.map(() => ''), c: 0, remark: '' }); redo(); }
+  else if (d.delm !== undefined) { if (confirm(S.st.members[+d.delm].name + ' - remove this person?')) { S.st.members.splice(+d.delm, 1); redo(); } }
   else if (id === 'eqSplit') { const n = S.st.members.length; S.st.members.forEach(m => { m.c = r2(100 / n); }); redo(); }
-  else if (id === 'addType') { S.st.types.push({ name: 'Naya type', rate: '0.4' }); S.st.members.forEach(m => m.n.push('')); redo(); }
-  else if (d.delt !== undefined) { if (S.st.types.length > 1 && confirm(S.st.types[+d.delt].name + ' type hatana hai?')) { S.st.types.splice(+d.delt, 1); S.st.members.forEach(m => m.n.splice(+d.delt, 1)); redo(); } }
+  else if (id === 'addType') { S.st.types.push({ name: 'New type', rate: '0.4' }); S.st.members.forEach(m => m.n.push('')); redo(); }
+  else if (d.delt !== undefined) { if (S.st.types.length > 1 && confirm(S.st.types[+d.delt].name + ' - remove this type?')) { S.st.types.splice(+d.delt, 1); S.st.members.forEach(m => m.n.splice(+d.delt, 1)); redo(); } }
   else if (id === 'tplPerf') window.makeTemplate(['Name', ...S.cats.map(c => c.name)], S.people.map(p => [p.name]), 'Month-Performance-template.xlsx');
   else if (id === 'tplSt') window.makeTemplate(['Name', ...S.st.types.map(t => t.name), 'Claim %', 'Remark'], S.st.members.map(m => [m.name]), 'Safe-T-template.xlsx');
   else if (id === 'addSlab') { S.slabs.push({ level: 130, pct: 13, target: 1.5 }); redo(); }
@@ -354,12 +354,12 @@ document.addEventListener('click', e => {
   else if (id === 'csv') downloadCSV();
   else if (id === 'print') window.print();
   else if (id === 'btnBackup') download(`incentive-backup-${(S.month || 'data').replace(/\W+/g, '-')}.json`, JSON.stringify(S, null, 2), 'application/json');
-  else if (id === 'btnReset') { if (confirm('Sab kuch default par wapas ho jayega. Pakka?')) { S = defaults(); save(); init(); } }
+  else if (id === 'btnReset') { if (confirm('Everything will go back to defaults. Are you sure?')) { S = defaults(); save(); init(); } }
 });
 $('#fileRestore').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
   const rd = new FileReader();
-  rd.onload = () => { try { const j = JSON.parse(rd.result); if (!j.cats || !j.people) throw 0; S = j; save(); init(); } catch (err) { alert('Ye sahi backup file nahi lagti.'); } };
+  rd.onload = () => { try { const j = JSON.parse(rd.result); if (!j.cats || !j.people) throw 0; S = j; save(); init(); } catch (err) { alert('This does not look like a valid backup file.'); } };
   rd.readAsText(f); e.target.value = '';
 });
 
@@ -378,7 +378,7 @@ function downloadCSV() {
 const norm = x => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 const isTotal = x => /^(total|grand total)/.test(norm(x));
 const cell = v => (v === null || v === undefined) ? '' : (typeof v === 'number' ? String(v) : String(v).trim());
-function nameCol(h) { const i = h.findIndex(x => /^(name|naam|banda|employee)/.test(norm(x))); return i < 0 ? 0 : i; }
+function nameCol(h) { const i = h.findIndex(x => /^(name|employee)/.test(norm(x))); return i < 0 ? 0 : i; }
 
 function importPerf(rows, replace) {
   const h = rows[0].map(norm), nc = nameCol(rows[0]); const added = [], used = [];
@@ -398,7 +398,7 @@ function importPerf(rows, replace) {
     used.forEach(([c, j]) => { p.c[j] = cell(r[c]); });
   });
   S.people = list;
-  return `${list.length} bande ki entry ho gayi.` + (added.length ? ` Nayi category judi (weightage 0, check karo): ${added.join(', ')}.` : '') + (S.cats.some(c => 0) ? '' : '');
+  return `${list.length} people loaded.` + (added.length ? ` New category added (weightage 0, please check): ${added.join(', ')}.` : '') + (S.cats.some(c => 0) ? '' : '');
 }
 
 function importSafeT(rows, replace) {
@@ -424,15 +424,15 @@ function importSafeT(rows, replace) {
     if (remC >= 0) m.remark = cell(r[remC]);
   });
   S.st.members = list;
-  return `${list.length} bande ki entry ho gayi.` + (added.length ? ` Naya return type judaa (rate ₹0.4, check karo): ${added.join(', ')}.` : '') + (claimC < 0 ? ' (Claim % ka title file me nahi tha, isliye claim % waisa hi raha.)' : '');
+  return `${list.length} people loaded.` + (added.length ? ` New return type added (rate ₹0.4, please check): ${added.join(', ')}.` : '') + (claimC < 0 ? ' (No "Claim %" title in the file, so Claim % was left unchanged.)' : '');
 }
 
 async function doUpload(file, fn, replace) {
   try {
     const rows = await window.readTable(file);
     const msg = fn(rows, replace);
-    save(); renderAll(); alert('Ho gaya! ' + msg);
-  } catch (err) { alert('Upload nahi ho paya: ' + (err.message || err)); }
+    save(); renderAll(); alert('Done! ' + msg);
+  } catch (err) { alert('Upload failed: ' + (err.message || err)); }
 }
 document.addEventListener('change', e => {
   const id = e.target.id, f = e.target.files && e.target.files[0];

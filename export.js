@@ -1,4 +1,4 @@
-/* Chhota .xlsx writer (koi library nahi). Original file jaisi 3 sheets: Model, WH Payout, Month Performance */
+/* Small .xlsx writer (no library). 3 sheets like the original file: Model, WH Payout, Month Performance */
 (function () {
   const colL = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const X = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
@@ -67,7 +67,7 @@
     const m = new Sheet('Model'); m.widths = { 1: 42, 2: 22, 3: 16, 4: 16, 5: 16, 6: 16, 7: 16 };
     m.put(1, 1, 'Total WH Salary', B); m.put(1, 2, R.salary, M);
     m.put(4, 1, 'Incentive Model - ' + (S.month || ''), B);
-    ['Level %', 'Proc Time %', 'Target (din)', 'Order incentive', 'Proc Time incentive', 'Total pool', '% of salary'].forEach((t, i) => m.put(5, i + 0, t, H));
+    ['Level %', 'Proc Time %', 'Target (days)', 'Order incentive', 'Proc Time incentive', 'Total pool', '% of salary'].forEach((t, i) => m.put(5, i + 0, t, H));
     S.slabs.forEach((s, i) => {
       const oi = num(S.simOrders) * num(S.orderRate), pi = R.salary * s.pct / 100, r = 6 + i;
       m.put(r, 0, s.level, 0); m.put(r, 1, s.pct, 0); m.put(r, 2, s.target, 0); m.put(r, 3, oi, M); m.put(r, 4, pi, M); m.put(r, 5, oi + pi, M); m.put(r, 6, R.salary ? (oi + pi) / R.salary : 0, 0);

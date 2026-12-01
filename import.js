@@ -1,4 +1,4 @@
-/* Excel (.xlsx) / CSV padhne ka chhota code + Month Performance aur Safe-T me import. Koi library nahi. */
+/* Small Excel (.xlsx) / CSV reader + import into Month Performance and Safe-T. No libraries. */
 (function () {
   // ---------- xlsx reader ----------
   async function inflate(bytes) {
@@ -9,7 +9,7 @@
   async function unzip(buf) {
     const u = new Uint8Array(buf), dv = new DataView(buf), dec = new TextDecoder();
     let e = u.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
-    if (e < 0) throw new Error('zip nahi hai');
+    if (e < 0) throw new Error('not a zip file');
     const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const files = {};
     for (let i = 0; i < n; i++) {
       const method = dv.getUint16(p + 10, true), cs = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
@@ -36,7 +36,7 @@
       const rel = [...doc(rels).querySelectorAll('Relationship')].find(r => r.getAttribute('Id') === rid);
       if (rel) { let t = rel.getAttribute('Target'); path = t.startsWith('/') ? t.slice(1) : 'xl/' + t; }
     }
-    const sx = await z.get(path); if (!sx) throw new Error('sheet nahi mili');
+    const sx = await z.get(path); if (!sx) throw new Error('sheet not found');
     const rows = [];
     doc(sx).querySelectorAll('sheetData > row').forEach(row => {
       const r = [];
@@ -70,11 +70,11 @@
     const buf = await file.arrayBuffer();
     if (/\.xlsx$/i.test(file.name)) return readXlsx(buf);
     if (/\.csv$|\.txt$/i.test(file.name)) return readCsv(new TextDecoder().decode(buf));
-    throw new Error('Sirf .xlsx ya .csv file chalegi');
+    throw new Error('Only .xlsx or .csv files are supported');
   }
   window.readTable = async function (file) {
     const rows = (await readFile(file)).filter(r => r && r.some(v => v !== null && v !== undefined && String(v).trim() !== ''));
-    if (rows.length < 2) throw new Error('File me header ke neeche koi data nahi mila');
+    if (rows.length < 2) throw new Error('No data found below the header row');
     return rows;
   };
 })();

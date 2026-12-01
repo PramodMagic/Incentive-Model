@@ -44,3 +44,5 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:20px 16px 40px
 
 .chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}.chk input{padding:0}
 .btn{background:var(--acc);color:#fff}.btn.ghost{background:transparent;color:var(--acc)}
+
+th.cat{text-align:center;border-left:2px solid var(--line);background:var(--acc2)}th.sub{font-weight:400}

@@ -109,21 +109,22 @@
     w.put(q, 0, 'Total WH Incentive', B); w.put(q, 2, R.finalTotal, BM);
 
     // ---------- Month Performance ----------
-    const p = new Sheet('Month Performance'); p.widths = { 0: 20, 9: 20 };
-    const nc = S.cats.length, off = nc + 2; // payout table kitne column baad
-    p.put(3, 0, 'Total', B); R.catTotals.forEach((v, j) => p.put(3, 1 + j, v, B));
-    p.put(4, 0, 'Name', H); S.cats.forEach((c, j) => p.put(4, 1 + j, c.name, H));
+    const p = new Sheet('Month Performance'); p.widths = { 0: 20 };
+    const cols = []; S.cats.forEach((c, j) => { if (c.subs.length) c.subs.forEach((sb, k) => cols.push({ j, k, h: c.name + ': ' + sb })); else cols.push({ j, k: 0, h: c.name }); });
+    const nf = cols.length, nc = S.cats.length, off = nf + 2;
+    p.put(3, 0, 'Total', B); cols.forEach((cl, ci) => p.put(3, 1 + ci, S.people.reduce((a, x) => a + num(x.c[cl.j][cl.k]), 0), B));
+    p.put(4, 0, 'Name', H); cols.forEach((cl, ci) => p.put(4, 1 + ci, cl.h, H));
     p.put(1, off, 'Distribution Value', B); p.put(1, off + 1, R.team, M);
     p.put(3, off, 'Total', B); S.cats.forEach((c, j) => p.put(3, off + 1 + j, R.catPools[j], BM)); p.put(3, off + 1 + nc, R.pay.reduce((a, b) => a + b, 0), BM);
     p.put(4, off, 'Name', H); S.cats.forEach((c, j) => p.put(4, off + 1 + j, c.name, H)); p.put(4, off + 1 + nc, 'Total', H);
     S.people.forEach((x, i) => {
       const rr = 5 + i; p.put(rr, 0, x.name); p.put(rr, off, x.name);
+      cols.forEach((cl, ci) => p.put(rr, 1 + ci, num(x.c[cl.j][cl.k])));
       let tot = 0;
-      S.cats.forEach((c, j) => { const cnt = num(x.c[j]); p.put(rr, 1 + j, cnt); const v = R.catTotals[j] > 0 ? cnt / R.catTotals[j] * R.catPools[j] : 0; tot += v; p.put(rr, off + 1 + j, v, M); });
+      S.cats.forEach((c, j) => { const cnt = x.c[j].reduce((a, v) => a + num(v), 0); const v = R.catTotals[j] > 0 ? cnt / R.catTotals[j] * R.catPools[j] : 0; tot += v; p.put(rr, off + 1 + j, v, M); });
       p.put(rr, off + 1 + nc, tot, BM);
     });
-    const wr = 5 + S.people.length + 1; p.put(wr, 0, 'Weightage %', B); S.cats.forEach((c, j) => p.put(wr, 1 + j, num(c.w)));
-
+    const wr = 5 + S.people.length + 1; p.put(wr, off, 'Weightage %', B); S.cats.forEach((c, j) => p.put(wr, off + 1 + j, num(c.w)));
     build([m, w, p], fname);
   };
 })();

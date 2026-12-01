@@ -23,12 +23,16 @@ const defaults = () => ({
   simOrders: '56000',
   // Month Performance
   cats: [
-    { name: 'Pick', w: 22.5 }, { name: 'Pack', w: 30 }, { name: 'Bulk', w: 12.5 },
-    { name: 'Handover', w: 10 }, { name: 'Tracker', w: 5 }, { name: 'India Pack', w: 20 },
+    { name: 'Pick', w: 22.5, subs: ['India pick', 'DF Out', 'DF PO'] },
+    { name: 'Pack', w: 30, subs: ['China Pack', 'DF Pack'] },
+    { name: 'Bulk', w: 12.5, subs: ['RTV', 'DF Onshelf'] },
+    { name: 'Handover', w: 10, subs: ['India China', 'DF', 'Flipkart'] },
+    { name: 'Tracker', w: 5, subs: [] },
+    { name: 'India Pack', w: 20, subs: ['India & Bulk', 'DF'] },
   ],
   people: ['Suresh Barui', 'Sandeep Singh', 'Israil', 'Ankit', 'Pankaj', 'Tajmul', 'Aashis', 'Alam',
     'Chandan', 'Vidyut', 'Shivam', 'Deep Sarkar', 'Charanjeet', 'Akash', 'Jagveer']
-    .map(n => ({ name: n, c: ['', '', '', '', '', ''] })),
+    .map(n => ({ name: n, c: [['', '', ''], ['', ''], ['', ''], ['', '', ''], [''], ['', '']] })),
   // Safe-T
   st: {
     types: [{ name: 'Customer Return', rate: '0.4' }, { name: 'RTO', rate: '0.4' }, { name: 'DF Return', rate: '0.4' }],
@@ -41,9 +45,25 @@ const defaults = () => ({
   },
 });
 
+// Old saved data ko naye format me badalta hai (sub-categories ke liye)
+function migrate(j) {
+  if (!j.st || !j.st.types) j.st = defaults().st;
+  j.cats.forEach(c => { if (!Array.isArray(c.subs)) c.subs = []; });
+  (j.people || []).forEach(p => {
+    p.c = j.cats.map((c, k) => {
+      let v = Array.isArray(p.c[k]) ? p.c[k] : [p.c[k] ?? ''];
+      const n = Math.max(1, c.subs.length); v = v.slice(0, n); while (v.length < n) v.push('');
+      return v;
+    });
+  });
+  return j;
+}
+const nsub = c => Math.max(1, (c.subs || []).length);
+const pcount = (p, j) => (p.c[j] || []).reduce((a, v) => a + num(v), 0);
+const newCounts = () => S.cats.map(c => Array(nsub(c)).fill(''));
 let S = load();
 function load() {
-  try { const j = JSON.parse(localStorage.getItem(LS)); if (j && j.cats) { if (!j.st || !j.st.types) j.st = defaults().st; return j; } } catch (e) {}
+  try { const j = JSON.parse(localStorage.getItem(LS)); if (j && j.cats) return migrate(j); } catch (e) {}
   return defaults();
 }
 function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
@@ -81,10 +101,10 @@ function calc() {
   const df = num(S.df);
 
   // Month performance
-  const catTotals = S.cats.map((_, j) => S.people.reduce((a, p) => a + num(p.c[j]), 0));
+  const catTotals = S.cats.map((_, j) => S.people.reduce((a, p) => a + pcount(p, j), 0));
   const catPools = S.cats.map(c => team * num(c.w) / 100);
   const wSum = S.cats.reduce((a, c) => a + num(c.w), 0);
-  const pay = S.people.map(p => S.cats.reduce((a, _, j) => a + (catTotals[j] > 0 ? num(p.c[j]) / catTotals[j] * catPools[j] : 0), 0));
+  const pay = S.people.map(p => S.cats.reduce((a, _, j) => a + (catTotals[j] > 0 ? pcount(p, j) / catTotals[j] * catPools[j] : 0), 0));
   const unalloc = catPools.reduce((a, v, j) => a + (catTotals[j] > 0 ? 0 : v), 0);
 
   // Safe-T
@@ -148,29 +168,42 @@ function renderInputs() {
 }
 
 function renderPerf() {
-  const head = S.cats.map((c, j) => `<th class="n"><input data-cat="${j}" data-f="name" value="${esc(c.name)}" style="width:96px"> <button class="ghost small danger noprint" data-delcat="${j}" title="Remove column">×</button></th>`).join('');
-  const wrow = S.cats.map((c, j) => `<td><input class="num" data-cat="${j}" data-f="w" inputmode="decimal" value="${c.w}"></td>`).join('');
+  const hd1 = S.cats.map((c, j) => `<th colspan="${nsub(c)}" class="cat"><input data-cat="${j}" data-f="name" value="${esc(c.name)}" style="width:110px">
+      <button class="ghost small noprint" data-addsub="${j}" title="Add sub-category">+ sub</button>
+      <button class="ghost small danger noprint" data-delcat="${j}" title="Remove category">×</button><br>
+      <small>Weightage %</small> <input class="num" data-cat="${j}" data-f="w" inputmode="decimal" value="${c.w}" style="width:64px"></th>`).join('');
+  const hd2 = S.cats.map((c, j) => c.subs.length
+    ? c.subs.map((sb, k) => `<th class="n sub"><input data-sub="${j}:${k}" value="${esc(sb)}" style="width:104px"> <button class="ghost small danger noprint" data-delsub="${j}:${k}" title="Remove sub-category">×</button></th>`).join('')
+    : `<th class="n sub"><small>(no sub-categories)</small></th>`).join('');
   const rows = S.people.map((p, i) => `<tr>
       <td><input data-p="${i}" data-f="name" value="${esc(p.name)}" style="min-width:130px"></td>
-      ${S.cats.map((_, j) => `<td><input class="num" data-p="${i}" data-j="${j}" inputmode="decimal" value="${esc(p.c[j] ?? '')}"></td>`).join('')}
-      <td class="n"><b data-o="pay:${i}"></b></td>
+      ${S.cats.map((c, j) => Array.from({ length: nsub(c) }, (_, k) => `<td><input class="num" data-p="${i}" data-j="${j}" data-sk="${k}" inputmode="decimal" value="${esc(p.c[j][k] ?? '')}"></td>`).join('')).join('')}
       <td><button class="ghost small danger noprint" data-delp="${i}">Remove</button></td></tr>`).join('');
+  const sum = S.people.map((p, i) => `<tr><td>${esc(p.name)}</td>${S.cats.map((_, j) => `<td class="n" data-o="pc:${i}:${j}"></td>`).join('')}<td class="n"><b data-o="pay:${i}"></b></td></tr>`).join('');
+  const titles = S.cats.map(c => c.subs.length ? c.subs.map(sb => esc(c.name + ': ' + sb)).join(', ') : esc(c.name)).join(', ');
   $('#tab-perf').innerHTML = `
-  <div class="panel"><h2>Month Performance</h2>
-    <p class="hint">Enter each person's count (pick, pack, etc.). The Team Amount is split across categories by weightage, then each person's share = their count / total count of that category.
+  <div class="panel"><h2>Month Performance – Entry</h2>
+    <p class="hint">Enter each person's count against every sub-category (e.g. Bulk → RTV, DF Onshelf). The sub-categories are added up into a category total below, the Team Amount is split across categories by weightage, and each person's share = their category total / everyone's category total.
     Current Team Amount: <b data-o="team"></b></p>
     <div class="toolbar"><button id="addPerson">+ Add person</button><button id="addCat" class="ghost">+ Add category</button><button id="demoFill" class="ghost">Fill demo counts</button></div>
     <div class="toolbar upl"><label class="btn">⬆ Excel / CSV upload<input type="file" id="upPerf" accept=".xlsx,.csv,.txt" hidden></label><button id="tplPerf" class="ghost">Template download</button>
       <label class="chk"><input type="checkbox" id="repPerf" checked> Replace the existing list with the file's list</label></div>
-    <p class="hint">In the first row of your Excel write the titles: <b>Name</b>, phir <b>${S.cats.map(c => esc(c.name)).join(', ')}</b>. Then one row per person below.</p>
+    <p class="hint">Excel first-row titles: <b>Name</b>, ${'<b>' + titles + '</b>'}. Write each title as <b>Category: Sub-category</b>. One row per person below.</p>
     <div class="tw"><table>
-      <thead><tr><th>Name</th>${head}<th class="n">Payout</th><th></th></tr>
-      <tr><th>Weightage %</th>${wrow}<th class="n"><span data-o="wSum"></span></th><th></th></tr></thead>
+      <thead><tr><th rowspan="2">Name</th>${hd1}<th rowspan="2"></th></tr><tr>${hd2}</tr></thead>
       <tbody>${rows}</tbody>
-      <tfoot><tr><td>Total count</td>${S.cats.map((_, j) => `<td class="n" data-o="ct:${j}"></td>`).join('')}<td class="n" data-o="payTot"></td><td></td></tr>
-      <tr><td>Category pool (₹)</td>${S.cats.map((_, j) => `<td class="n" data-o="cp:${j}"></td>`).join('')}<td></td><td></td></tr></tfoot>
+      <tfoot><tr><td>Total count</td>${S.cats.map((c, j) => Array.from({ length: nsub(c) }, (_, k) => `<td class="n" data-o="sc:${j}:${k}"></td>`).join('')).join('')}<td></td></tr></tfoot>
     </table></div>
     <div data-o="perfWarn"></div>
+  </div>
+  <div class="panel"><h2>Month Performance – Totals &amp; Payout</h2>
+    <p class="hint">Category totals per person (all sub-categories added up) and the resulting payout. Weightage total: <b data-o="wSum"></b></p>
+    <div class="tw"><table>
+      <thead><tr><th>Name</th>${S.cats.map(c => `<th class="n">${esc(c.name)}</th>`).join('')}<th class="n">Payout</th></tr></thead>
+      <tbody>${sum}</tbody>
+      <tfoot><tr><td>Total count</td>${S.cats.map((_, j) => `<td class="n" data-o="ct:${j}"></td>`).join('')}<td class="n" data-o="payTot"></td></tr>
+      <tr><td>Category pool (₹)</td>${S.cats.map((_, j) => `<td class="n" data-o="cp:${j}"></td>`).join('')}<td></td></tr></tfoot>
+    </table></div>
   </div>`;
 }
 
@@ -257,6 +290,8 @@ function paint() {
   });
   R.catTotals.forEach((v, j) => { o['ct:' + j] = intf(v); o['cp:' + j] = money(R.catPools[j]); });
   R.pay.forEach((v, i) => o['pay:' + i] = money(v));
+  S.people.forEach((p, i) => S.cats.forEach((_, j) => o[`pc:${i}:${j}`] = intf(pcount(p, j))));
+  S.cats.forEach((c, j) => { for (let k = 0; k < nsub(c); k++) o[`sc:${j}:${k}`] = intf(S.people.reduce((a, p) => a + num(p.c[j][k]), 0)); });
   const cAmt = R.claimInc * R.cSum / 100;
   S.st.members.forEach((m, i) => {
     o['mcnt:' + i] = intf(R.mCnt[i]);
@@ -312,7 +347,8 @@ document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (d.k !== undefined) S[d.k] = t.value;
   else if (d.st !== undefined) S.st[d.st] = t.value;
-  else if (d.p !== undefined) { const p = S.people[+d.p]; if (d.j !== undefined) p.c[+d.j] = t.value; else p.name = t.value; }
+  else if (d.p !== undefined) { const p = S.people[+d.p]; if (d.j !== undefined) p.c[+d.j][+d.sk] = t.value; else p.name = t.value; }
+  else if (d.sub !== undefined) { const [j, k] = d.sub.split(':').map(Number); S.cats[j].subs[k] = t.value; }
   else if (d.cat !== undefined) S.cats[+d.cat][d.f] = d.f === 'w' ? t.value : t.value;
   else if (d.m !== undefined) { const m = S.st.members[+d.m]; if (d.k2 !== undefined) m.n[+d.k2] = t.value; else m[d.f] = t.value; }
   else if (d.t !== undefined) S.st.types[+d.t][d.f] = t.value;
@@ -327,17 +363,20 @@ document.addEventListener('click', e => {
   const t = e.target, d = t.dataset, id = t.id;
   const redo = () => { save(); renderAll(); };
   if (d.tab) { $$('#tabs button').forEach(b => b.classList.toggle('on', b === t)); $$('main section').forEach(s => s.hidden = s.id !== 'tab-' + d.tab); return; }
-  if (id === 'addPerson') { S.people.push({ name: 'New person', c: S.cats.map(() => '') }); redo(); }
+  if (id === 'addPerson') { S.people.push({ name: 'New person', c: newCounts() }); redo(); }
   else if (d.delp !== undefined) { if (confirm(S.people[+d.delp].name + ' - remove this person?')) { S.people.splice(+d.delp, 1); redo(); } }
-  else if (id === 'addCat') { S.cats.push({ name: 'New category', w: 0 }); S.people.forEach(p => p.c.push('')); redo(); }
+  else if (id === 'addCat') { S.cats.push({ name: 'New category', w: 0, subs: [] }); S.people.forEach(p => p.c.push([''])); redo(); }
   else if (d.delcat !== undefined) { if (S.cats.length > 1 && confirm(S.cats[+d.delcat].name + ' - remove this column?')) { S.cats.splice(+d.delcat, 1); S.people.forEach(p => p.c.splice(+d.delcat, 1)); redo(); } }
+  else if (d.addsub !== undefined) { const j = +d.addsub, c = S.cats[j]; if (c.subs.length) S.people.forEach(p => p.c[j].push('')); c.subs.push('New sub-category'); redo(); }
+  else if (d.delsub !== undefined) {
+    const [j, k] = d.delsub.split(':').map(Number), c = S.cats[j];
+    if (confirm(c.subs[k] + ' - remove this sub-category?')) { c.subs.splice(k, 1); S.people.forEach(p => { if (c.subs.length) p.c[j].splice(k, 1); else p.c[j] = ['']; }); redo(); }
+  }
   else if (id === 'demoFill') {
     const tot = [19879, 40505, 12221, 48475, 928, 15403];
-    S.cats.forEach((_, j) => {
-      const base = tot[j % tot.length], n = S.people.length;
-      const wts = S.people.map(() => 0.5 + Math.random());
-      const ws = wts.reduce((a, b) => a + b, 0);
-      S.people.forEach((p, i) => p.c[j] = String(Math.round(base * wts[i] / ws)));
+    S.cats.forEach((c, j) => {
+      const n = nsub(c), wts = S.people.map(() => 0.5 + Math.random()), ws = wts.reduce((a, b) => a + b, 0);
+      S.people.forEach((p, i) => { for (let k = 0; k < n; k++) p.c[j][k] = String(Math.round(tot[j % tot.length] / n * wts[i] / ws)); });
     });
     redo();
   }
@@ -346,7 +385,7 @@ document.addEventListener('click', e => {
   else if (id === 'eqSplit') { const n = S.st.members.length; S.st.members.forEach(m => { m.c = r2(100 / n); }); redo(); }
   else if (id === 'addType') { S.st.types.push({ name: 'New type', rate: '0.4' }); S.st.members.forEach(m => m.n.push('')); redo(); }
   else if (d.delt !== undefined) { if (S.st.types.length > 1 && confirm(S.st.types[+d.delt].name + ' - remove this type?')) { S.st.types.splice(+d.delt, 1); S.st.members.forEach(m => m.n.splice(+d.delt, 1)); redo(); } }
-  else if (id === 'tplPerf') window.makeTemplate(['Name', ...S.cats.map(c => c.name)], S.people.map(p => [p.name]), 'Month-Performance-template.xlsx');
+  else if (id === 'tplPerf') window.makeTemplate(['Name', ...S.cats.flatMap(c => c.subs.length ? c.subs.map(sb => c.name + ': ' + sb) : [c.name])], S.people.map(p => [p.name]), 'Month-Performance-template.xlsx');
   else if (id === 'tplSt') window.makeTemplate(['Name', ...S.st.types.map(t => t.name), 'Claim %', 'Remark'], S.st.members.map(m => [m.name]), 'Safe-T-template.xlsx');
   else if (id === 'addSlab') { S.slabs.push({ level: 130, pct: 13, target: 1.5 }); redo(); }
   else if (d.dels !== undefined) { if (S.slabs.length > 1) { S.slabs.splice(+d.dels, 1); redo(); } }
@@ -359,7 +398,7 @@ document.addEventListener('click', e => {
 $('#fileRestore').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
   const rd = new FileReader();
-  rd.onload = () => { try { const j = JSON.parse(rd.result); if (!j.cats || !j.people) throw 0; S = j; save(); init(); } catch (err) { alert('This does not look like a valid backup file.'); } };
+  rd.onload = () => { try { const j = JSON.parse(rd.result); if (!j.cats || !j.people) throw 0; S = migrate(j); save(); init(); } catch (err) { alert('This does not look like a valid backup file.'); } };
   rd.readAsText(f); e.target.value = '';
 });
 
@@ -381,24 +420,30 @@ const cell = v => (v === null || v === undefined) ? '' : (typeof v === 'number' 
 function nameCol(h) { const i = h.findIndex(x => /^(name|employee)/.test(norm(x))); return i < 0 ? 0 : i; }
 
 function importPerf(rows, replace) {
-  const h = rows[0].map(norm), nc = nameCol(rows[0]); const added = [], used = [];
+  const nc = nameCol(rows[0]); const added = [], ignored = [], used = [];
+  const addCat = (name, subs) => { S.cats.push({ name, w: 0, subs }); S.people.forEach(p => p.c.push(Array(nsub({ subs })).fill(''))); return S.cats.length - 1; };
   rows[0].forEach((hd, c) => {
-    const n = norm(hd);
+    const raw = String(hd ?? '').trim(), n = norm(raw);
     if (c === nc || !n || /^(total|payout|weightage|sr|s\.no|#)/.test(n)) return;
-    let j = S.cats.findIndex(x => norm(x.name) === n);
-    if (j < 0) { S.cats.push({ name: String(hd).trim(), w: 0 }); S.people.forEach(p => p.c.push('')); j = S.cats.length - 1; added.push(String(hd).trim()); }
-    used.push([c, j]);
+    const parts = raw.split(/\s*[:>\/]\s*|\s+-\s+/), hasSub = parts.length >= 2;
+    const catN = norm(hasSub ? parts[0] : raw), subRaw = hasSub ? parts.slice(1).join(' ').trim() : null;
+    let j = S.cats.findIndex(x => norm(x.name) === catN);
+    if (j < 0) { j = addCat(hasSub ? parts[0].trim() : raw, hasSub ? [subRaw] : []); added.push(raw); used.push([c, j, 0]); return; }
+    const cat = S.cats[j];
+    if (subRaw === null) { if (cat.subs.length === 0) used.push([c, j, 0]); else ignored.push(raw); return; }
+    let k = cat.subs.findIndex(x => norm(x) === norm(subRaw));
+    if (k < 0) { if (cat.subs.length) S.people.forEach(p => p.c[j].push('')); cat.subs.push(subRaw); k = cat.subs.length - 1; added.push(raw); }
+    used.push([c, j, k]);
   });
-  const list = replace ? [] : S.people; let upd = 0, neu = 0;
+  const list = replace ? [] : S.people;
   rows.slice(1).forEach(r => {
     const nm = cell(r[nc]); if (!nm || isTotal(nm)) return;
     let p = list.find(x => norm(x.name) === norm(nm));
-    if (!p) { p = S.people.find(x => norm(x.name) === norm(nm)); p = p ? { name: p.name, c: S.cats.map(() => '') } : { name: nm, c: S.cats.map(() => '') }; list.push(p); neu++; } else upd++;
-    while (p.c.length < S.cats.length) p.c.push('');
-    used.forEach(([c, j]) => { p.c[j] = cell(r[c]); });
+    if (!p) { p = { name: nm, c: newCounts() }; list.push(p); }
+    used.forEach(([c, j, k]) => { p.c[j][k] = cell(r[c]); });
   });
   S.people = list;
-  return `${list.length} people loaded.` + (added.length ? ` New category added (weightage 0, please check): ${added.join(', ')}.` : '') + (S.cats.some(c => 0) ? '' : '');
+  return `${list.length} people loaded.` + (added.length ? ` New column(s) added (weightage 0 if a new category, please check): ${added.join(', ')}.` : '') + (ignored.length ? ` Ignored (category has sub-categories, use "Category: Sub-category"): ${ignored.join(', ')}.` : '');
 }
 
 function importSafeT(rows, replace) {

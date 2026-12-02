@@ -76,14 +76,17 @@
     m.put(r, 0, 'Safe-T Team', B); r++;
     const T = S.st.types, nT = T.length;
     m.put(r, 0, 'Name', H); T.forEach((t, k) => m.put(r, 1 + k, t.name + ' (Rs ' + num(t.rate) + ')', H));
-    ['Total returns', 'Returns %', 'Returns amount', 'Claim %', 'Claim amount', 'Total', 'Remark'].forEach((t, i) => m.put(r, 1 + nT + i, t, H)); r++;
+    ['Total returns', 'Photo Click share %', 'Photo Click amount', 'Fill & Reports share %', 'Fill & Reports amount', 'Total', 'Remark'].forEach((t, i) => m.put(r, 1 + nT + i, t, H)); r++;
     S.st.members.forEach((x, i) => {
       m.put(r, 0, x.name); T.forEach((t, k) => m.put(r, 1 + k, num(x.n[k])));
-      m.put(r, 1 + nT, R.mCnt[i]); m.put(r, 2 + nT, R.retInc > 0 ? R.mRet[i] / R.retInc * 100 : 0, M); m.put(r, 3 + nT, R.mRet[i], M);
-      m.put(r, 4 + nT, num(x.c)); m.put(r, 5 + nT, R.claimInc * num(x.c) / 100, M); m.put(r, 6 + nT, R.stPay[i], M); m.put(r, 7 + nT, x.remark || ''); r++;
+      m.put(r, 1 + nT, R.mCnt[i]); m.put(r, 2 + nT, R.photoShare[i] * 100, M); m.put(r, 3 + nT, R.mPhoto[i], M);
+      m.put(r, 4 + nT, num(x.c)); m.put(r, 5 + nT, R.mFill[i], M); m.put(r, 6 + nT, R.stPay[i], M); m.put(r, 7 + nT, x.remark || ''); r++;
     });
-    m.put(r, 0, 'Total', B); T.forEach((t, k) => m.put(r, 1 + k, R.typeTotals[k], B)); m.put(r, 1 + nT, R.returns, B); m.put(r, 3 + nT, R.retInc, BM); m.put(r, 5 + nT, R.claimInc, BM); m.put(r, 6 + nT, R.stTotal, BM); r++;
+    m.put(r, 0, 'Total', B); T.forEach((t, k) => m.put(r, 1 + k, R.typeTotals[k], B)); m.put(r, 1 + nT, R.returns, B); m.put(r, 3 + nT, R.mPhoto.reduce((a, b) => a + b, 0), BM); m.put(r, 5 + nT, R.mFill.reduce((a, b) => a + b, 0), BM); m.put(r, 6 + nT, R.stTotal, BM); r++;
     m.put(r, 0, 'Claim received'); m.put(r, 1, R.claim, M); m.put(r, 2, 'Claim %'); m.put(r, 3, num(S.st.claimPct)); r++;
+    m.put(r, 0, 'Safe-T total amount', B); m.put(r, 1, R.stTotal, BM); r++;
+    m.put(r, 0, 'Photo Click'); m.put(r, 1, R.photoPool, M); m.put(r, 2, R.photoPct + '%'); r++;
+    m.put(r, 0, 'Safe-T Fill & Reports'); m.put(r, 1, R.fillPool, M); m.put(r, 2, R.fillPct + '%'); r++;
     r++; m.put(r, 0, 'Total WH Incentive', B); m.put(r, 1, R.total, BM); r += 2;
     m.put(r, 0, 'Final Incentive', B); r++;
     R.final.forEach(x => { m.put(r, 0, x.name); m.put(r, 1, x.amt, M); r++; });
@@ -125,6 +128,9 @@
       p.put(rr, off + 1 + nc, tot, BM);
     });
     const wr = 5 + S.people.length + 1; p.put(wr, off, 'Weightage %', B); S.cats.forEach((c, j) => p.put(wr, off + 1 + j, num(c.w)));
+    p.put(wr + 1, off, 'Category total (entered)', B); S.cats.forEach((c, j) => p.put(wr + 1, off + 1 + j, R.catSet[j] ? R.catEnt[j] : ''));
+    p.put(wr + 2, off, 'People total', B); S.cats.forEach((c, j) => p.put(wr + 2, off + 1 + j, R.catTotals[j]));
+    p.put(wr + 3, off, 'Status', B); S.cats.forEach((c, j) => p.put(wr + 3, off + 1 + j, R.catStat[j] === 'ok' ? 'Match' : R.catStat[j] === 'bad' ? 'MISMATCH' : 'Not set'));
     build([m, w, p], fname);
   };
 })();

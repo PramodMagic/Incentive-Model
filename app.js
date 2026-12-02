@@ -37,6 +37,7 @@ const defaults = () => ({
   st: {
     types: [{ name: 'Customer Return', rate: '0.4' }, { name: 'RTO', rate: '0.4' }, { name: 'DF Return', rate: '0.4' }],
     claim: '483594', claimPct: '1.75',
+    photoPct: '27', fillPct: '73', override: '',   // Photo Click % aur Safe-T Fill & Reports % (manual)
     members: [
       { name: 'Ranjan', n: ['6033', '1786', ''], c: 0, remark: 'Excel total 6033+1786 entered here, please correct the types' },
       { name: 'Raghav', n: ['', '', ''], c: 25, remark: '' },
@@ -48,6 +49,7 @@ const defaults = () => ({
 // Old saved data ko naye format me badalta hai (sub-categories ke liye)
 function migrate(j) {
   if (!j.st || !j.st.types) j.st = defaults().st;
+  if (j.st.photoPct === undefined) { j.st.photoPct = '27'; j.st.fillPct = '73'; j.st.override = ''; }
   j.cats.forEach(c => { if (!Array.isArray(c.subs)) c.subs = []; });
   (j.people || []).forEach(p => {
     p.c = j.cats.map((c, k) => {
@@ -106,6 +108,11 @@ function calc() {
   const wSum = S.cats.reduce((a, c) => a + num(c.w), 0);
   const pay = S.people.map(p => S.cats.reduce((a, _, j) => a + (catTotals[j] > 0 ? pcount(p, j) / catTotals[j] * catPools[j] : 0), 0));
   const unalloc = catPools.reduce((a, v, j) => a + (catTotals[j] > 0 ? 0 : v), 0);
+  // Category total (manual) vs bando ki entries ka total
+  const catSet = S.cats.map(c => String(c.total ?? '').trim() !== '');
+  const catEnt = S.cats.map(c => num(c.total));
+  const catStat = S.cats.map((c, j) => !catSet[j] ? 'unset' : Math.abs(catTotals[j] - catEnt[j]) < 0.001 ? 'ok' : 'bad');
+  const mismatches = S.cats.map((c, j) => ({ j, name: c.name, total: catEnt[j], entered: catTotals[j], diff: r2(catTotals[j] - catEnt[j]), stat: catStat[j] })).filter(x => x.stat === 'bad');
 
   // Safe-T
   const types = S.st.types, ms = S.st.members;
@@ -116,8 +123,14 @@ function calc() {
   const mCnt = ms.map(m => types.reduce((a, _, k) => a + num(m.n[k]), 0));
   const claim = num(S.st.claim);
   const claimInc = claim * num(S.st.claimPct) / 100;
-  const stTotal = retInc + claimInc;
-  const stPay = ms.map((m, i) => mRet[i] + claimInc * num(m.c) / 100);
+  const poolAuto = retInc + claimInc;
+  const stTotal = String(S.st.override ?? '').trim() !== '' ? num(S.st.override) : poolAuto;   // total Safe-T pool
+  const photoPct = num(S.st.photoPct), fillPct = num(S.st.fillPct), pSum = photoPct + fillPct;
+  const photoPool = stTotal * photoPct / 100, fillPool = stTotal * fillPct / 100;
+  const photoShare = ms.map((m, i) => retInc > 0 ? mRet[i] / retInc : 0);            // return counts se auto %
+  const mPhoto = photoShare.map(sh => sh * photoPool);
+  const mFill = ms.map(m => num(m.c) / 100 * fillPool);                                // manual %
+  const stPay = ms.map((m, i) => mPhoto[i] + mFill[i]);
   const cSum = ms.reduce((a, m) => a + num(m.c), 0);
 
   const total = base + df + stTotal;               // Excel "Total WH Incentive"
@@ -127,7 +140,7 @@ function calc() {
   const finalTotal = final.reduce((a, x) => a + x.amt, 0);
   const diff = r2(total - finalTotal);
 
-  return { salary, orders, days, orderInc, pct, procInc, base, mgr, team, df, catTotals, catPools, wSum, pay, unalloc,
+  return { poolAuto, photoPct, fillPct, pSum, photoPool, fillPool, photoShare, mPhoto, mFill, catSet, catEnt, catStat, mismatches, salary, orders, days, orderInc, pct, procInc, base, mgr, team, df, catTotals, catPools, wSum, pay, unalloc,
     returns, claim, retInc, claimInc, stTotal, stPay, typeTotals, mRet, mCnt, cSum, total, final, finalTotal, diff };
 }
 
@@ -171,7 +184,9 @@ function renderPerf() {
   const hd1 = S.cats.map((c, j) => `<th colspan="${nsub(c)}" class="cat"><input data-cat="${j}" data-f="name" value="${esc(c.name)}" style="width:110px">
       <button class="ghost small noprint" data-addsub="${j}" title="Add sub-category">+ sub</button>
       <button class="ghost small danger noprint" data-delcat="${j}" title="Remove category">×</button><br>
-      <small>Weightage %</small> <input class="num" data-cat="${j}" data-f="w" inputmode="decimal" value="${c.w}" style="width:64px"></th>`).join('');
+      <small>Weightage %</small> <input class="num" data-cat="${j}" data-f="w" inputmode="decimal" value="${c.w}" style="width:64px"><br>
+      <small>Category total</small> <input class="num" data-cat="${j}" data-f="total" inputmode="decimal" value="${esc(c.total ?? '')}" placeholder="e.g. 5000" style="width:92px">
+      <div class="catstat" data-o="cm:${j}"></div></th>`).join('');
   const hd2 = S.cats.map((c, j) => c.subs.length
     ? c.subs.map((sb, k) => `<th class="n sub"><input data-sub="${j}:${k}" value="${esc(sb)}" style="width:104px"> <button class="ghost small danger noprint" data-delsub="${j}:${k}" title="Remove sub-category">×</button></th>`).join('')
     : `<th class="n sub"><small>(no sub-categories)</small></th>`).join('');
@@ -188,7 +203,9 @@ function renderPerf() {
     <div class="toolbar"><button id="addPerson">+ Add person</button><button id="addCat" class="ghost">+ Add category</button><button id="demoFill" class="ghost">Fill demo counts</button></div>
     <div class="toolbar upl"><label class="btn">⬆ Excel / CSV upload<input type="file" id="upPerf" accept=".xlsx,.csv,.txt" hidden></label><button id="tplPerf" class="ghost">Template download</button>
       <label class="chk"><input type="checkbox" id="repPerf" checked> Replace the existing list with the file's list</label></div>
-    <p class="hint">Excel first-row titles: <b>Name</b>, ${'<b>' + titles + '</b>'}. Write each title as <b>Category: Sub-category</b>. One row per person below.</p>
+    <div class="toolbar upl"><b>Category totals:</b><label class="btn">⬆ Upload totals (Excel / CSV)<input type="file" id="upCT" accept=".xlsx,.csv,.txt" hidden></label><button id="tplCT" class="ghost">Template download</button><button id="verify" class="ghost">Verify totals</button></div>
+    <p class="hint">Type the total of each category in the box above its name (e.g. Pick = 5000), or upload them (Excel titles: <b>Category, Total</b>). Then divide it among the people below. The people's entries must add up to the category total, otherwise you get an error popup.</p>
+    <p class="hint">Excel first-row titles for the people entries: <b>Name</b>, ${'<b>' + titles + '</b>'}. Write each title as <b>Category: Sub-category</b>. One row per person below.</p>
     <div class="tw"><table>
       <thead><tr><th rowspan="2">Name</th>${hd1}<th rowspan="2"></th></tr><tr>${hd2}</tr></thead>
       <tbody>${rows}</tbody>
@@ -220,29 +237,42 @@ function renderSafeT() {
     <td><input data-m="${i}" data-f="remark" value="${esc(m.remark || '')}" placeholder="Remark" style="min-width:170px"></td>
     <td><button class="ghost small danger noprint" data-delm="${i}">Remove</button></td></tr>`).join('');
   $('#tab-safet').innerHTML = `
+  <div class="panel"><h2>Safe-T Work Split</h2>
+    <p class="hint">The whole Safe-T amount is made of two jobs: <b>Photo Click</b> and <b>Safe-T Fill &amp; Reports</b>. Set the percentage of each yourself (together they must be 100%).</p>
+    <div class="grid">
+      <label class="f">Photo Click %<input data-st="photoPct" inputmode="decimal" value="${esc(S.st.photoPct)}"></label>
+      <label class="f">Safe-T Fill &amp; Reports %<input data-st="fillPct" inputmode="decimal" value="${esc(S.st.fillPct)}"></label>
+      <label class="f">Total Safe-T amount override (₹, optional)<input data-st="override" inputmode="decimal" value="${esc(S.st.override)}" placeholder="leave empty = returns + claim incentive"></label>
+    </div>
+    <div class="toolbar"><button id="natSplit" class="ghost small">Set % from returns / claim amounts</button></div>
+    <div class="row"><span>Total Safe-T amount</span><b data-o="stTotal"></b></div>
+    <div class="row"><span>Photo Click (<span data-o="photoPctTxt"></span>)</span><b data-o="photoPool"></b></div>
+    <div class="row"><span>Safe-T Fill &amp; Reports (<span data-o="fillPctTxt"></span>)</span><b data-o="fillPool"></b></div>
+    <div data-o="splitWarn"></div>
+  </div>
   <div class="panel"><h2>Safe-T Team – Entry</h2>
-    <p class="hint">For each person, enter the count for each return type (you can type 6033+1786) and a remark. Total returns are added up automatically and each person's % is calculated from the total. The rate can be set separately for each return type.</p>
+    <p class="hint">For each person, enter the count for each return type (you can type 6033+1786) and a remark. Photo Click share % is worked out automatically from these counts. Fill &amp; Reports share % you type yourself (must total 100%). The Safe-T total is split between Photo Click and Fill &amp; Reports using the percentages set above.</p>
     <div class="toolbar"><button id="addMember">+ Add person</button><button id="addType" class="ghost">+ Add return type</button></div>
     <div class="toolbar upl"><label class="btn">⬆ Excel / CSV upload<input type="file" id="upSt" accept=".xlsx,.csv,.txt" hidden></label><button id="tplSt" class="ghost">Template download</button>
       <label class="chk"><input type="checkbox" id="repSt" checked> Replace the existing list with the file's list</label></div>
-    <p class="hint">In the first row of your Excel write the titles: <b>Name, ${T.map(t => esc(t.name)).join(', ')}, Claim %, Remark</b>. Then one row per person below.</p>
+    <p class="hint">In the first row of your Excel write the titles: <b>Name, ${T.map(t => esc(t.name)).join(', ')}, Fill &amp; Reports %, Remark</b>. Then one row per person below.</p>
     <div class="tw"><table>
-      <thead><tr><th>Name</th>${thT}<th class="n">Total returns</th><th class="n">Returns %</th><th class="n">Returns ₹</th><th class="n">Claim %</th><th class="n">Claim ₹</th><th class="n">Total ₹</th><th>Remark</th><th></th></tr></thead>
+      <thead><tr><th>Name</th>${thT}<th class="n">Total returns</th><th class="n">Photo Click share % (auto)</th><th class="n">Photo Click ₹</th><th class="n">Fill &amp; Reports share %</th><th class="n">Fill &amp; Reports ₹</th><th class="n">Total ₹</th><th>Remark</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
-      <tfoot><tr><td>Total</td>${T.map((_, k) => `<td class="n" data-o="tt:${k}"></td>`).join('')}<td class="n" data-o="retCnt"></td><td class="n" data-o="rPctSum"></td><td class="n" data-o="retInc"></td><td class="n" data-o="cSum"></td><td class="n" data-o="cAmt"></td><td class="n" data-o="mtTot"></td><td></td><td></td></tr></tfoot>
+      <tfoot><tr><td>Total</td>${T.map((_, k) => `<td class="n" data-o="tt:${k}"></td>`).join('')}<td class="n" data-o="retCnt"></td><td class="n" data-o="rPctSum"></td><td class="n" data-o="phSum"></td><td class="n" data-o="cSum"></td><td class="n" data-o="fiSum"></td><td class="n" data-o="mtTot"></td><td></td><td></td></tr></tfoot>
     </table></div>
     <div data-o="stWarn"></div>
   </div>
   <div class="panel"><h2>Claim</h2>
-    <p class="hint">The claim incentive is split using the "Claim %" column above (must total 100%).
-      <button id="eqSplit" class="ghost small">Split Claim % equally</button></p>
+    <p class="hint">These two numbers are used to work out the Safe-T total (claim incentive = claim received × %, plus returns × rate). Fill &amp; Reports share % per person is in the table above (must total 100%).
+      <button id="eqSplit" class="ghost small">Split Fill &amp; Reports % equally</button></p>
     <div class="grid">
       <label class="f">Claim received (₹)<input data-st="claim" inputmode="decimal" value="${esc(S.st.claim)}"></label>
       <label class="f">Claim incentive %<input data-st="claimPct" inputmode="decimal" value="${esc(S.st.claimPct)}"></label>
     </div>
     <div class="row"><span>Returns incentive</span><b data-o="retInc"></b></div>
     <div class="row"><span>Claim incentive</span><b data-o="claimInc"></b></div>
-    <div class="row"><span><b>Safe-T total pool</b></span><b data-o="stTotal"></b></div>
+    <div class="row"><span><b>Safe-T total (returns + claim incentive)</b></span><b data-o="poolAutoTxt"></b></div>
   </div>`;
 }
 
@@ -295,21 +325,28 @@ function paint() {
   const cAmt = R.claimInc * R.cSum / 100;
   S.st.members.forEach((m, i) => {
     o['mcnt:' + i] = intf(R.mCnt[i]);
-    o['mpct:' + i] = (R.retInc > 0 ? R.mRet[i] / R.retInc * 100 : 0).toFixed(2) + '%';
-    o['mr:' + i] = money(R.mRet[i]); o['mc:' + i] = money(R.claimInc * num(m.c) / 100); o['mt:' + i] = money(R.stPay[i]);
+    o['mpct:' + i] = (R.photoShare[i] * 100).toFixed(2) + '%';
+    o['mr:' + i] = money(R.mPhoto[i]); o['mc:' + i] = money(R.mFill[i]); o['mt:' + i] = money(R.stPay[i]);
   });
   R.typeTotals.forEach((v, k) => o['tt:' + k] = intf(v));
-  Object.assign(o, { retCnt: intf(R.returns), rPctSum: (R.retInc > 0 ? 100 : 0) + '%', cSum: R.cSum + '%', cAmt: money(cAmt), mtTot: money(R.stPay.reduce((a, b) => a + b, 0)) });
+  Object.assign(o, { retCnt: intf(R.returns), rPctSum: (R.retInc > 0 ? 100 : 0) + '%', cSum: R.cSum + '%', phSum: money(R.mPhoto.reduce((a, b) => a + b, 0)), fiSum: money(R.mFill.reduce((a, b) => a + b, 0)),
+    photoPool: money(R.photoPool), fillPool: money(R.fillPool), photoPctTxt: R.photoPct + '%', fillPctTxt: R.fillPct + '%', poolAutoTxt: money(R.poolAuto), mtTot: money(R.stPay.reduce((a, b) => a + b, 0)) });
   S.slabs.forEach((s, i) => {
     const oi = num(S.simOrders) * num(S.orderRate), pi = R.salary * s.pct / 100;
     o[`sl:${i}:o`] = money(oi); o[`sl:${i}:p`] = money(pi); o[`sl:${i}:t`] = money(oi + pi);
     o[`sl:${i}:x`] = R.salary ? ((oi + pi) / R.salary * 100).toFixed(2) + '%' : '-';
+  });
+  S.cats.forEach((c, j) => {
+    o['cm:' + j] = R.catStat[j] === 'unset' ? 'Total not set'
+      : R.catStat[j] === 'ok' ? `✓ Matches (${intf(R.catEnt[j])})`
+      : (R.catTotals[j] > R.catEnt[j] ? `⚠ ${intf(R.catTotals[j] - R.catEnt[j])} too much` : `⚠ ${intf(R.catEnt[j] - R.catTotals[j])} left to divide`);
   });
   // Set text
   $$('[data-o]').forEach(el => {
     const k = el.dataset.o;
     if (k in o) el.textContent = o[k];
   });
+  $$('[data-o^="cm:"]').forEach(el => { el.className = 'catstat ' + R.catStat[+el.dataset.o.slice(3)]; });
   // Check badge
   const okTot = Math.abs(R.diff) < 0.01;
   const badge = $('[data-o="checkBadge"]');
@@ -323,6 +360,7 @@ function paint() {
   if (pw) {
     const w = [];
     if (Math.abs(R.wSum - 100) > 0.001) w.push(`<div class="w bad">Weightage totals ${R.wSum}%, it must be 100%.</div>`);
+    R.mismatches.forEach(x => w.push(`<div class="w bad">${esc(x.name)}: the people's entries add up to ${intf(x.entered)} but the category total is ${intf(x.total)} (${x.diff > 0 ? 'over by ' + intf(x.diff) : 'short by ' + intf(-x.diff)}).</div>`));
     if (R.unalloc > 0.005) w.push(`<div class="w warn">Some categories have no counts at all, so ${money(R.unalloc)} could not be distributed.</div>`);
     pw.innerHTML = w.join('');
   }
@@ -330,9 +368,12 @@ function paint() {
   if (sw) {
     const w = [];
     if (R.returns === 0) w.push(`<div class="w warn">There are no return entries yet.</div>`);
-    if (Math.abs(R.cSum - 100) > 0.001) w.push(`<div class="w bad">Claim % totals ${R.cSum}%, it must be 100%.</div>`);
+    if (Math.abs(R.cSum - 100) > 0.001) w.push(`<div class="w bad">Fill &amp; Reports % totals ${R.cSum}%, it must be 100%.</div>`);
+    if (R.photoPct > 0 && R.retInc <= 0) w.push(`<div class="w warn">Photo Click has ${R.photoPct}% (${money(R.photoPool)}) but nobody has return entries, so it cannot be divided.</div>`);
     sw.innerHTML = w.join('');
   }
+  const spw = $('[data-o="splitWarn"]');
+  if (spw) spw.innerHTML = Math.abs(R.pSum - 100) > 0.001 ? `<div class="w bad">Photo Click % + Fill &amp; Reports % = ${R.pSum}%, it must be 100%.</div>` : '';
   // Final table
   const fr = $('[data-o="finalRows"]');
   if (fr) fr.innerHTML = R.final.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}${x.note ? ` <small class="hint">(${x.note})</small>` : ''}</td><td class="n">${money(x.amt)}</td></tr>`).join('');
@@ -359,10 +400,35 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => { if (e.target.dataset.k === 'slabMode') { S.slabMode = e.target.value; save(); paint(); } });
 
+/* ---------- category total vs people entries: error popup ---------- */
+function mismatchText(R) {
+  return R.mismatches.map(x => `• ${x.name}: people's entries = ${intf(x.entered)}, category total = ${intf(x.total)} (${x.diff > 0 ? 'over by ' + intf(x.diff) : 'short by ' + intf(-x.diff)})`).join('\n');
+}
+function guard() { // false = mismatch hai, popup dikha diya
+  const R = calc();
+  if (Math.abs(R.pSum - 100) > 0.001) { alert(`ERROR: Safe-T Photo Click % + Fill & Reports % = ${R.pSum}%, it must be 100%.`); return false; }
+  if (!R.mismatches.length) return true;
+  alert('ERROR: Category totals do not match the people entries.\n\n' + mismatchText(R) + '\n\nPlease correct the people entries or the category total.');
+  return false;
+}
+function verifyTotals() {
+  const R = calc();
+  if (R.mismatches.length) { guard(); return; }
+  alert(R.catSet.some(Boolean) ? '✓ All category totals match the people entries.' : 'No category totals have been entered yet.');
+}
+// Bande ki entry se category total se zyada ho jaye to turant popup
+document.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.p === undefined || d.j === undefined) return;
+  const x = calc().mismatches.find(m => m.j === +d.j && m.diff > 0);
+  if (x) alert(`ERROR: ${x.name}: the people's entries add up to ${intf(x.entered)}, which is ${intf(x.diff)} more than the category total ${intf(x.total)}.`);
+});
+
 document.addEventListener('click', e => {
   const t = e.target, d = t.dataset, id = t.id;
   const redo = () => { save(); renderAll(); };
-  if (d.tab) { $$('#tabs button').forEach(b => b.classList.toggle('on', b === t)); $$('main section').forEach(s => s.hidden = s.id !== 'tab-' + d.tab); return; }
+  if ((id === 'xlsx' || id === 'csv' || id === 'print') && !guard()) return;
+  if (d.tab) { $$('#tabs button').forEach(b => b.classList.toggle('on', b === t)); $$('main section').forEach(s => s.hidden = s.id !== 'tab-' + d.tab); if (d.tab === 'final') guard(); return; }
   if (id === 'addPerson') { S.people.push({ name: 'New person', c: newCounts() }); redo(); }
   else if (d.delp !== undefined) { if (confirm(S.people[+d.delp].name + ' - remove this person?')) { S.people.splice(+d.delp, 1); redo(); } }
   else if (id === 'addCat') { S.cats.push({ name: 'New category', w: 0, subs: [] }); S.people.forEach(p => p.c.push([''])); redo(); }
@@ -385,8 +451,11 @@ document.addEventListener('click', e => {
   else if (id === 'eqSplit') { const n = S.st.members.length; S.st.members.forEach(m => { m.c = r2(100 / n); }); redo(); }
   else if (id === 'addType') { S.st.types.push({ name: 'New type', rate: '0.4' }); S.st.members.forEach(m => m.n.push('')); redo(); }
   else if (d.delt !== undefined) { if (S.st.types.length > 1 && confirm(S.st.types[+d.delt].name + ' - remove this type?')) { S.st.types.splice(+d.delt, 1); S.st.members.forEach(m => m.n.splice(+d.delt, 1)); redo(); } }
+  else if (id === 'natSplit') { const R = calc(); const t = R.retInc + R.claimInc; if (t > 0) { const pp = Math.round(R.retInc / t * 1e6) / 1e4; S.st.photoPct = String(pp); S.st.fillPct = String(Math.round((100 - pp) * 1e4) / 1e4); redo(); } }
+  else if (id === 'verify') verifyTotals();
+  else if (id === 'tplCT') window.makeTemplate(['Category', 'Total'], S.cats.map(c => [c.name, c.total ?? '']), 'Category-totals-template.xlsx');
   else if (id === 'tplPerf') window.makeTemplate(['Name', ...S.cats.flatMap(c => c.subs.length ? c.subs.map(sb => c.name + ': ' + sb) : [c.name])], S.people.map(p => [p.name]), 'Month-Performance-template.xlsx');
-  else if (id === 'tplSt') window.makeTemplate(['Name', ...S.st.types.map(t => t.name), 'Claim %', 'Remark'], S.st.members.map(m => [m.name]), 'Safe-T-template.xlsx');
+  else if (id === 'tplSt') window.makeTemplate(['Name', ...S.st.types.map(t => t.name), 'Fill & Reports %', 'Remark'], S.st.members.map(m => [m.name]), 'Safe-T-template.xlsx');
   else if (id === 'addSlab') { S.slabs.push({ level: 130, pct: 13, target: 1.5 }); redo(); }
   else if (d.dels !== undefined) { if (S.slabs.length > 1) { S.slabs.splice(+d.dels, 1); redo(); } }
   else if (id === 'xlsx') window.exportXlsx(S, calc(), num, `WH-Incentive-${(S.month || 'data').replace(/\W+/g, '-')}.xlsx`);
@@ -451,7 +520,7 @@ function importSafeT(rows, replace) {
   rows[0].forEach((hd, c) => {
     const n = norm(hd);
     if (c === nc || !n) return;
-    if (/^claim/.test(n)) { claimC = c; return; }
+    if (/^(claim|fill)/.test(n)) { claimC = c; return; }
     if (/^(remark|note|comment)/.test(n)) { remC = c; return; }
     if (/^(total|returns %|returns ₹|returns amount|%|sr|#)/.test(n) || /₹|amount/.test(n)) return;
     let k = T.findIndex(x => norm(x.name) === n);
@@ -469,19 +538,36 @@ function importSafeT(rows, replace) {
     if (remC >= 0) m.remark = cell(r[remC]);
   });
   S.st.members = list;
-  return `${list.length} people loaded.` + (added.length ? ` New return type added (rate ₹0.4, please check): ${added.join(', ')}.` : '') + (claimC < 0 ? ' (No "Claim %" title in the file, so Claim % was left unchanged.)' : '');
+  return `${list.length} people loaded.` + (added.length ? ` New return type added (rate ₹0.4, please check): ${added.join(', ')}.` : '') + (claimC < 0 ? ' (No "Fill & Reports %" title in the file, so that % was left unchanged.)' : '');
 }
 
-async function doUpload(file, fn, replace) {
+function importCatTotals(rows) {
+  const h = rows[0].map(norm);
+  const ci = h.findIndex(x => /^cat/.test(x)), ti = h.findIndex(x => /^(total|count|qty|quantity)/.test(x));
+  if (ci < 0 || ti < 0) throw new Error('Titles must be: Category, Total');
+  let n = 0; const unknown = [];
+  rows.slice(1).forEach(r => {
+    const cn = cell(r[ci]); if (!cn || isTotal(cn)) return;
+    const c = S.cats.find(x => norm(x.name) === norm(cn));
+    if (!c) { unknown.push(cn); return; }
+    c.total = cell(r[ti]); n++;
+  });
+  return `${n} category totals loaded.` + (unknown.length ? ` Not found (ignored): ${unknown.join(', ')}.` : '');
+}
+
+async function doUpload(file, fn, replace, check) {
   try {
     const rows = await window.readTable(file);
     const msg = fn(rows, replace);
-    save(); renderAll(); alert('Done! ' + msg);
+    save(); renderAll();
+    const R = check ? calc() : null;
+    alert('Done! ' + msg + (R && R.mismatches.length ? '\n\nERROR: these category totals do not match the people entries:\n' + mismatchText(R) : ''));
   } catch (err) { alert('Upload failed: ' + (err.message || err)); }
 }
 document.addEventListener('change', e => {
   const id = e.target.id, f = e.target.files && e.target.files[0];
-  if (id === 'upPerf' && f) { doUpload(f, importPerf, $('#repPerf').checked); e.target.value = ''; }
+  if (id === 'upPerf' && f) { doUpload(f, importPerf, $('#repPerf').checked, true); e.target.value = ''; }
+  if (id === 'upCT' && f) { doUpload(f, importCatTotals, false, false); e.target.value = ''; }
   if (id === 'upSt' && f) { doUpload(f, importSafeT, $('#repSt').checked); e.target.value = ''; }
 });
 

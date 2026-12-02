@@ -46,3 +46,5 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:20px 16px 40px
 .btn{background:var(--acc);color:#fff}.btn.ghost{background:transparent;color:var(--acc)}
 
 th.cat{text-align:center;border-left:2px solid var(--line);background:var(--acc2)}th.sub{font-weight:400}
+
+.catstat{font-size:12px;margin-top:3px;font-weight:600;text-align:center}.catstat.ok{color:var(--ok)}.catstat.bad{color:var(--bad)}.catstat.unset{color:var(--mute);font-weight:400}

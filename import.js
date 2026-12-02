@@ -72,6 +72,37 @@
     if (/\.csv$|\.txt$/i.test(file.name)) return readCsv(new TextDecoder().decode(buf));
     throw new Error('Only .xlsx or .csv files are supported');
   }
+
+  // ---------- poori workbook (saari sheets) cell-by-cell ----------
+  const cellValue = (c, ss) => {
+    const t = c.getAttribute('t'), v = c.querySelector('v');
+    if (t === 's' && v) return ss[+v.textContent];
+    if (t === 'inlineStr') return [...c.querySelectorAll('t')].map(x => x.textContent).join('');
+    if (v) return t === 'str' || t === 'b' || t === 'e' ? v.textContent : Number(v.textContent);
+    return null;
+  };
+  window.readWorkbook = async function (file) {
+    if (!/\.xlsx$/i.test(file.name)) throw new Error('Please choose the .xlsx Excel file (your Model format file)');
+    const z = await unzip(await file.arrayBuffer()), dp = new DOMParser();
+    const doc = t => dp.parseFromString(t, 'application/xml');
+    const ss = [];
+    const sst = await z.get('xl/sharedStrings.xml');
+    if (sst) doc(sst).querySelectorAll('si').forEach(si => ss.push([...si.querySelectorAll('t')].map(t => t.textContent).join('')));
+    const wb = await z.get('xl/workbook.xml'), rels = await z.get('xl/_rels/workbook.xml.rels');
+    if (!wb || !rels) throw new Error('Not a valid Excel file');
+    const relMap = {}; doc(rels).querySelectorAll('Relationship').forEach(r => { relMap[r.getAttribute('Id')] = r.getAttribute('Target'); });
+    const out = [];
+    for (const sh of doc(wb).querySelectorAll('sheet')) {
+      const rid = sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+      let t = relMap[rid]; if (!t) continue;
+      const path = t.startsWith('/') ? t.slice(1) : 'xl/' + t;
+      const xml = await z.get(path); if (!xml) continue;
+      const cells = {};
+      doc(xml).querySelectorAll('sheetData c').forEach(c => { const v = cellValue(c, ss); if (v !== null && v !== undefined && v !== '') cells[c.getAttribute('r')] = v; });
+      out.push({ name: sh.getAttribute('name'), cells });
+    }
+    return out;
+  };
   window.readTable = async function (file) {
     const rows = (await readFile(file)).filter(r => r && r.some(v => v !== null && v !== undefined && String(v).trim() !== ''));
     if (rows.length < 2) throw new Error('No data found below the header row');

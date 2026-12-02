@@ -2,14 +2,14 @@
 const LS = 'wh-incentive-v1';
 
 const defaults = () => ({
-  month: 'Oct 2026',
+  month: '',
   // Inputs (Excel: WH Payout sheet)
-  salary: '457458.9',          // Total WH Salary
-  orders: '74669',             // Actual outward orders processed
+  salary: '',                  // Total WH Salary
+  orders: '',                  // Actual outward orders processed
   orderRate: '0.25',           // Re. per order
-  procDays: '2.5',             // Actual proc time (days)
-  slabMode: '8',               // 'auto' or manual % (Excel had 8)
-  df: '11096',                 // DF (Pramod ko extra)
+  procDays: '',                // Actual proc time (days)
+  slabMode: 'auto',            // 'auto' or manual %
+  df: '',                      // DF (manager ko extra)
   mgrName: 'Pramod',
   mgrPct: '40',                // Manager share % (of total incentive)
   // Slab model (Excel: Model sheet)
@@ -30,19 +30,13 @@ const defaults = () => ({
     { name: 'Tracker', w: 5, subs: [] },
     { name: 'India Pack', w: 20, subs: ['India & Bulk', 'DF'] },
   ],
-  people: ['Suresh Barui', 'Sandeep Singh', 'Israil', 'Ankit', 'Pankaj', 'Tajmul', 'Aashis', 'Alam',
-    'Chandan', 'Vidyut', 'Shivam', 'Deep Sarkar', 'Charanjeet', 'Akash', 'Jagveer']
-    .map(n => ({ name: n, c: [['', '', ''], ['', ''], ['', ''], ['', '', ''], [''], ['', '']] })),
+  people: [],
   // Safe-T
   st: {
     types: [{ name: 'Customer Return', rate: '0.4' }, { name: 'RTO', rate: '0.4' }, { name: 'DF Return', rate: '0.4' }],
-    claim: '483594', claimPct: '1.75',
+    claim: '', claimPct: '1.75',
     photoPct: '27', fillPct: '73', override: '',   // Photo Click % aur Safe-T Fill & Reports % (manual)
-    members: [
-      { name: 'Ranjan', n: ['6033', '1786', ''], c: 0, remark: 'Excel total 6033+1786 entered here, please correct the types' },
-      { name: 'Raghav', n: ['', '', ''], c: 25, remark: '' },
-      { name: 'Ravinder', n: ['', '', ''], c: 75, remark: '' },
-    ],
+    members: [],
   },
 });
 
@@ -92,7 +86,8 @@ function calc() {
   const salary = num(S.salary), orders = num(S.orders), days = num(S.procDays);
   const orderInc = orders * num(S.orderRate);
   let pct;
-  if (S.slabMode === 'auto') {
+  if (S.slabMode === 'auto' && days <= 0) pct = 0;
+  else if (S.slabMode === 'auto') {
     const ok = S.slabs.filter(s => s.target >= days);
     pct = ok.length ? Math.max(...ok.map(s => s.pct)) : 0;
   } else pct = num(S.slabMode);
@@ -200,7 +195,7 @@ function renderPerf() {
   <div class="panel"><h2>Month Performance – Entry</h2>
     <p class="hint">Enter each person's count against every sub-category (e.g. Bulk → RTV, DF Onshelf). The sub-categories are added up into a category total below, the Team Amount is split across categories by weightage, and each person's share = their category total / everyone's category total.
     Current Team Amount: <b data-o="team"></b></p>
-    <div class="toolbar"><button id="addPerson">+ Add person</button><button id="addCat" class="ghost">+ Add category</button><button id="demoFill" class="ghost">Fill demo counts</button></div>
+    <div class="toolbar"><button id="addPerson">+ Add person</button><button id="addCat" class="ghost">+ Add category</button></div>
     <div class="toolbar upl"><label class="btn">⬆ Excel / CSV upload<input type="file" id="upPerf" accept=".xlsx,.csv,.txt" hidden></label><button id="tplPerf" class="ghost">Template download</button>
       <label class="chk"><input type="checkbox" id="repPerf" checked> Replace the existing list with the file's list</label></div>
     <div class="toolbar upl"><b>Category totals:</b><label class="btn">⬆ Upload totals (Excel / CSV)<input type="file" id="upCT" accept=".xlsx,.csv,.txt" hidden></label><button id="tplCT" class="ghost">Template download</button><button id="verify" class="ghost">Verify totals</button></div>
@@ -350,7 +345,8 @@ function paint() {
   // Check badge
   const okTot = Math.abs(R.diff) < 0.01;
   const badge = $('[data-o="checkBadge"]');
-  badge.innerHTML = okTot ? '<span class="badge ok">✓ Match</span>' : `<span class="badge bad">Difference ${money(R.diff)}</span>`;
+  const noData = !S.people.length && !S.st.members.length;
+  badge.innerHTML = noData ? '<span class="badge warn">No data yet</span>' : okTot ? '<span class="badge ok">✓ Match</span>' : `<span class="badge bad">Difference ${money(R.diff)}</span>`;
   // slab hint
   const auto = (() => { const ok = S.slabs.filter(s => s.target >= R.days); return ok.length ? Math.max(...ok.map(s => s.pct)) : 0; })();
   const h = $('[data-o="slabHint"]');
@@ -567,9 +563,127 @@ async function doUpload(file, fn, replace, check) {
 document.addEventListener('change', e => {
   const id = e.target.id, f = e.target.files && e.target.files[0];
   if (id === 'upPerf' && f) { doUpload(f, importPerf, $('#repPerf').checked, true); e.target.value = ''; }
+  if (id === 'upModel' && f) {
+    e.target.value = '';
+    if ((S.people.length || S.st.members.length) && !confirm('This will replace everything currently in the app with the data from your Excel. Continue?\n\n(Tip: use "Backup (JSON)" first if you want to keep the current data.)')) return;
+    importModelFile(f).catch(err => alert('Import failed: ' + (err.message || err)));
+  }
   if (id === 'upCT' && f) { doUpload(f, importCatTotals, false, false); e.target.value = ''; }
   if (id === 'upSt' && f) { doUpload(f, importSafeT, $('#repSt').checked); e.target.value = ''; }
 });
+
+/* ---------- Poori Excel (Model / WH Payout / Month Performance format) ek saath import ---------- */
+const colName = n => String.fromCharCode(65 + n);   // 0 -> A
+async function importModelFile(file) {
+  const sheets = await window.readWorkbook(file);
+  const find = key => sheets.find(x => norm(x.name).includes(key));
+  const WH = find('wh payout'), MP = find('month performance'), MD = find('model');
+  if (!WH && !MP && !MD) throw new Error('No Model / WH Payout / Month Performance sheet found in this file');
+  const g = (sh, a) => sh ? sh.cells[a] : undefined;
+  const nv = v => { if (typeof v === 'number') return v; if (v === undefined || v === null) return null; const x = parseFloat(String(v).replace(/,/g, '')); return Number.isFinite(x) ? x : null; };
+  const str = v => (typeof v === 'string' ? v.trim() : '');
+  const say = [], warn = [];
+
+  const old = S;
+  const fresh = defaults();
+  S = { ...fresh, slabs: old.slabs.map(x => ({ ...x })), cats: old.cats.map(c => ({ ...c, subs: [...(c.subs || [])], total: '' })), mgrName: old.mgrName, mgrPct: old.mgrPct };
+  S.st = { ...fresh.st, types: fresh.st.types.map(t => ({ ...t })) };
+
+  // ----- Month label from file name -----
+  const mm = /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\W_]+(?:[a-z]+[\W_]+)?(20\d\d)/i.exec(file.name);
+  if (mm) S.month = mm[1][0].toUpperCase() + mm[1].slice(1, 3).toLowerCase() + ' ' + mm[2];
+
+  // ----- Inputs (WH Payout) -----
+  if (WH) {
+    const sal = nv(g(WH, 'C1')) ?? nv(g(MD, 'C2')); if (sal !== null) S.salary = String(sal);
+    const ord = nv(g(WH, 'C4')); if (ord !== null) S.orders = String(ord);
+    const d = nv(g(WH, 'C5')); if (d !== null) S.procDays = String(d);
+    const sl = nv(g(WH, 'C6'));
+    if (sl !== null) { const pct = Math.round(sl * 1e6) / 1e4; if (S.slabs.some(x => Math.abs(x.pct - pct) < 1e-6)) S.slabMode = String(pct); else { S.slabMode = 'auto'; warn.push(`Proc Time slab ${pct}% is not in the slab list, so "Auto" was selected.`); } }
+    const df = nv(g(WH, 'E15')) ?? nv(g(WH, 'E8')); if (df !== null) S.df = String(df);
+    const rate = nv(g(WH, 'D4')) !== null && ord ? nv(g(WH, 'D4')) / ord : nv(g(MD, 'D8')); if (rate) S.orderRate = String(Math.round(rate * 1e6) / 1e6);
+    const mn = str(g(WH, 'B11')) || str(g(WH, 'B15')); if (mn) S.mgrName = mn;
+    const t8 = nv(g(WH, 'D8')), m11 = nv(g(WH, 'D11')); if (t8 && m11 !== null) S.mgrPct = String(Math.round(m11 / t8 * 1e6) / 1e4);
+    say.push('Inputs (salary, orders, proc time, slab, DF, manager share)');
+  } else warn.push('"WH Payout" sheet not found, so Inputs were not filled.');
+
+  // ----- Slab model (Model sheet) -----
+  if (MD) {
+    const sl = [];
+    for (let c = 3; c <= 9; c++) { const L = colName(c), lv = nv(g(MD, L + '7')), p = nv(g(MD, L + '9')), t = nv(g(MD, L + '10')); if (lv !== null && p !== null && t !== null) sl.push({ level: Math.round(lv * 100 * 1e4) / 1e4, pct: Math.round(p * 100 * 1e4) / 1e4, target: t }); }
+    if (sl.length) { S.slabs = sl; say.push('Slab table'); }
+    const d12 = nv(g(MD, 'D12')); if (d12 && nv(S.orderRate)) S.simOrders = String(Math.round(d12 / num(S.orderRate)));
+  }
+
+  // ----- Month Performance -----
+  if (MP) {
+    const A = r => g(MP, 'A' + r);
+    let hdr = 0; for (let r = 1; r <= 15; r++) if (norm(A(r)) === 'name') { hdr = r; break; }
+    if (!hdr) warn.push('Month Performance: could not find the "Name" header row.');
+    else {
+      const cols = [];
+      for (let c = 1; c < 20; c++) { const h = g(MP, colName(c) + hdr); if (h === undefined || String(h).trim() === '') break; cols.push({ L: colName(c), name: String(h).trim() }); }
+      // weightage
+      let wr = 0; for (let r = hdr + 1; r < hdr + 60; r++) if (norm(A(r)).startsWith('weightage')) { wr = r; break; }
+      const wv = wr ? cols.map(cl => nv(g(MP, cl.L + wr))) : [];
+      const wsum = wv.reduce((a, b) => a + (b || 0), 0), asFraction = wr && wsum > 0 && wsum <= 1.0001;
+      // category totals row = row above the "Total" row (above the header)
+      let totRow = 0; for (let r = Math.max(1, hdr - 4); r < hdr; r++) if (norm(A(r)) === 'total') totRow = r;
+      cols.forEach((cl, idx) => {
+        let j = S.cats.findIndex(c => norm(c.name) === norm(cl.name));
+        if (j < 0) { S.cats.push({ name: cl.name, w: 0, subs: [], total: '' }); j = S.cats.length - 1; }
+        const cat = S.cats[j]; cl.j = j;
+        if (wv[idx] !== null && wv[idx] !== undefined) cat.w = asFraction ? Math.round(wv[idx] * 100 * 1e4) / 1e4 : wv[idx];
+        if (cat.subs.length) { let k = cat.subs.findIndex(x => norm(x) === 'not split'); if (k < 0) { cat.subs.push('Not split'); k = cat.subs.length - 1; } cl.k = k; } else cl.k = 0;
+        if (totRow > 1) { const tv = nv(g(MP, cl.L + (totRow - 1))); if (tv !== null) cat.total = String(tv); }
+      });
+      S.people = [];
+      for (let r = hdr + 1; r < hdr + 300; r++) {
+        const nm = A(r); if (nm === undefined || String(nm).trim() === '' || norm(nm).startsWith('weightage') || isTotal(nm)) break;
+        const disp = str(g(MP, 'I' + r)); const name = disp && norm(disp) === norm(nm) ? disp : String(nm).trim();
+        S.people.push({ name, c: newCounts() });
+      }
+      S.people.forEach((p, i) => cols.forEach(cl => { const v = nv(g(MP, cl.L + (hdr + 1 + i))); if (v !== null) p.c[cl.j][cl.k] = String(v); }));
+      say.push(`Month Performance (${S.people.length} people, ${cols.length} categories` + (wr ? ', weightage' : '') + (totRow > 1 ? ', category totals' : '') + ')');
+      if (S.cats.some(c => c.subs.includes('Not split'))) warn.push('Your Excel has category-level counts (no sub-categories), so they were put in a "Not split" column. Move them into sub-categories if you want.');
+    }
+  } else warn.push('"Month Performance" sheet not found.');
+
+  // ----- Safe-T (Model sheet) -----
+  if (MD) {
+    const ret = nv(g(MD, 'E21')), claim = nv(g(MD, 'E22'));
+    const rateM = /([0-9]*\.?[0-9]+)/.exec(String(g(MD, 'C21') ?? '')), rate = rateM ? rateM[1] : (ret ? String(nv(g(MD, 'F21')) / ret) : '0.4');
+    const cpM = /([0-9]*\.?[0-9]+)\s*%/.exec(String(g(MD, 'C22') ?? '')), cp = cpM ? cpM[1] : (claim ? String(nv(g(MD, 'F22')) / claim * 100) : '1.75');
+    S.st.types = [...fresh.st.types.map(t => ({ ...t, rate })), { name: 'Not split', rate }];
+    S.st.claim = claim !== null ? String(claim) : ''; S.st.claimPct = cp;
+    // final list names (to name the "Returns & Claim" row)
+    const finalNames = []; for (let r = 34; r < 80; r++) { const b = str(g(MD, 'B' + r)); if (!b) continue; if (norm(b).startsWith('total')) break; finalNames.push(b); }
+    const used = new Set([norm(S.mgrName), ...S.people.map(p => norm(p.name))]);
+    const rows = [];
+    for (let r = 25; r <= 28; r++) { const lab = str(g(MD, 'C' + r)); if (!lab || norm(lab) === 'total') continue; rows.push({ lab, pct: nv(g(MD, 'D' + r)) }); rows.forEach(x => used.add(norm(x.lab))); }
+    rows.forEach(x => {
+      let name = x.lab;
+      if (/return|claim/i.test(name)) { const left = finalNames.find(n => !used.has(norm(n))); if (left) { name = left; used.add(norm(left)); } }
+      const m = { name, n: S.st.types.map(() => ''), c: 0, remark: '' };
+      if (x.pct === null) m.n[S.st.types.length - 1] = ret !== null ? String(ret) : '';   // returns wala banda
+      else m.c = Math.round(x.pct * 100 * 1e4) / 1e4;
+      S.st.members.push(m);
+    });
+    const retInc = (ret || 0) * num(rate), claimInc = (claim || 0) * num(cp) / 100;
+    if (retInc + claimInc > 0) { const pp = Math.round(retInc / (retInc + claimInc) * 1e6) / 1e4; S.st.photoPct = String(pp); S.st.fillPct = String(Math.round((100 - pp) * 1e4) / 1e4); }
+    say.push(`Safe-T (returns ${ret ?? 0}, claim ${claim ?? 0}, ${S.st.members.length} people)`);
+    if (ret) warn.push('Safe-T returns were put in a "Not split" return type. Split them into Customer Return / RTO / DF Return if you want. Photo Click % / Fill & Reports % were set from the returns / claim amounts (change them manually if needed).');
+  } else warn.push('"Model" sheet not found, so Safe-T was not filled.');
+
+  save(); init();
+  const R = calc();
+  let msg = 'Loaded from your Excel:\n• ' + say.join('\n• ');
+  const exTotal = nv(g(MD, 'E29'));
+  msg += `\n\nTotal WH Incentive in app: ${money(R.total)}` + (exTotal !== null ? ` (Excel Model sheet: ${money(exTotal)})` : '');
+  if (warn.length) msg += '\n\nNotes:\n• ' + warn.join('\n• ');
+  if (R.mismatches.length) msg += '\n\nERROR: these category totals do not match the people entries:\n' + mismatchText(R);
+  alert(msg);
+}
 
 function init() { $('#month').value = S.month || ''; renderAll(); }
 init();
